@@ -1,0 +1,13 @@
+{
+  "name": "doctor-report",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Diagnostic Center Billing & Referral Management",
+  "scripts": {
+    "install:all": "npm install --prefix server && npm install --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "start:server": "npm run start --prefix server",
+    "build:client": "npm run build --prefix client"
+  }
+}

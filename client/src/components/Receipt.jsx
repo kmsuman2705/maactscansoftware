@@ -37,8 +37,7 @@ export default function Receipt({ bill, onClose }) {
               <p className="text-xs uppercase tracking-wider text-slate-400 font-medium">Invoice</p>
               <p className="text-lg font-semibold text-slate-900 mt-1">#{String(bill.id).padStart(5, '0')}</p>
               <p className="text-sm text-slate-600">{formatDateTime(bill.created_at)}</p>
-              <p className="mt-2 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset
-                {bill.payment_status === 'Paid' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : bill.payment_status === 'Partial' ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-rose-50 text-rose-700 ring-rose-200'}">
+              <p className="mt-2">
                 <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
                   bill.payment_status === 'Paid' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' :
                   bill.payment_status === 'Partial' ? 'bg-amber-50 text-amber-700 ring-amber-200' :
