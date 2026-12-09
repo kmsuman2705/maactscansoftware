@@ -1,0 +1,294 @@
+const express = require('express');
+const cors = require('cors');
+const db = require('./db');
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(cors());
+app.use(express.json());
+
+// --- Doctors ---
+app.get('/api/doctors', (req, res) => {
+  const rows = db.prepare(`
+    SELECT d.*, COUNT(b.id) as patient_count
+    FROM doctors d
+    LEFT JOIN bills b ON b.doctor_id = d.id
+    GROUP BY d.id
+    ORDER BY d.name COLLATE NOCASE
+  `).all();
+  res.json(rows);
+});
+
+app.post('/api/doctors', (req, res) => {
+  const { name, phone } = req.body;
+  if (!name || !name.trim()) return res.status(400).json({ error: 'Doctor name is required' });
+  try {
+    const info = db.prepare('INSERT INTO doctors (name, phone) VALUES (?, ?)').run(name.trim(), phone || '');
+    res.json({ id: info.lastInsertRowid, name: name.trim(), phone: phone || '' });
+  } catch (e) {
+    if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Doctor already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/api/doctors/:id', (req, res) => {
+  const { name, phone } = req.body;
+  if (!name || !name.trim()) return res.status(400).json({ error: 'Doctor name is required' });
+  try {
+    db.prepare('UPDATE doctors SET name = ?, phone = ? WHERE id = ?').run(name.trim(), phone || '', req.params.id);
+    res.json({ ok: true });
+  } catch (e) {
+    if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Doctor already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.delete('/api/doctors/:id', (req, res) => {
+  db.prepare('DELETE FROM doctors WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// --- Scans ---
+app.get('/api/scans', (req, res) => {
+  const rows = db.prepare('SELECT * FROM scans ORDER BY name COLLATE NOCASE').all();
+  res.json(rows);
+});
+
+app.post('/api/scans', (req, res) => {
+  const { name, price } = req.body;
+  if (!name || !name.trim()) return res.status(400).json({ error: 'Scan name is required' });
+  try {
+    const info = db.prepare('INSERT INTO scans (name, price) VALUES (?, ?)').run(name.trim(), Number(price) || 0);
+    res.json({ id: info.lastInsertRowid, name: name.trim(), price: Number(price) || 0 });
+  } catch (e) {
+    if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Scan already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/api/scans/:id', (req, res) => {
+  const { name, price } = req.body;
+  try {
+    db.prepare('UPDATE scans SET name = ?, price = ? WHERE id = ?').run(name.trim(), Number(price) || 0, req.params.id);
+    res.json({ ok: true });
+  } catch (e) {
+    if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Scan already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.delete('/api/scans/:id', (req, res) => {
+  db.prepare('DELETE FROM scans WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// --- Bills ---
+function computeStatus(total, discount, paid) {
+  const due = Math.max(0, total - discount - paid);
+  if (due <= 0) return 'Paid';
+  if (paid > 0) return 'Partial';
+  return 'Pending';
+}
+
+app.get('/api/bills', (req, res) => {
+  const { q, doctor_id, from, to, status } = req.query;
+  const conditions = [];
+  const params = [];
+  if (q) {
+    conditions.push('(b.patient_name LIKE ? OR d.name LIKE ? OR CAST(b.id AS TEXT) LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  if (doctor_id) {
+    conditions.push('b.doctor_id = ?');
+    params.push(doctor_id);
+  }
+  if (from) {
+    conditions.push('date(b.created_at) >= date(?)');
+    params.push(from);
+  }
+  if (to) {
+    conditions.push('date(b.created_at) <= date(?)');
+    params.push(to);
+  }
+  if (status) {
+    conditions.push('b.payment_status = ?');
+    params.push(status);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const rows = db.prepare(`
+    SELECT b.*, d.name as doctor_name,
+      (SELECT group_concat(scan_name, ', ') FROM bill_items WHERE bill_id = b.id) as scan_names
+    FROM bills b
+    LEFT JOIN doctors d ON d.id = b.doctor_id
+    ${where}
+    ORDER BY b.created_at DESC, b.id DESC
+  `).all(...params);
+  res.json(rows);
+});
+
+app.get('/api/bills/:id', (req, res) => {
+  const bill = db.prepare(`
+    SELECT b.*, d.name as doctor_name
+    FROM bills b LEFT JOIN doctors d ON d.id = b.doctor_id
+    WHERE b.id = ?
+  `).get(req.params.id);
+  if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  const items = db.prepare('SELECT * FROM bill_items WHERE bill_id = ?').all(req.params.id);
+  res.json({ ...bill, items });
+});
+
+app.post('/api/bills', (req, res) => {
+  const { patient_name, age, gender, doctor_id, items, discount, paid_amount, notes, created_at } = req.body;
+  if (!patient_name || !patient_name.trim()) return res.status(400).json({ error: 'Patient name is required' });
+  if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one scan is required' });
+
+  const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
+  const disc = Math.max(0, Number(discount) || 0);
+  const paid = Math.max(0, Number(paid_amount) || 0);
+  const due = Math.max(0, total - disc - paid);
+  const status = computeStatus(total, disc, paid);
+  const when = created_at || new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+  const tx = db.transaction(() => {
+    const info = db.prepare(`
+      INSERT INTO bills (patient_name, age, gender, doctor_id, total_amount, discount, paid_amount, due_amount, payment_status, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      patient_name.trim(),
+      age ? Number(age) : null,
+      gender || '',
+      doctor_id || null,
+      total, disc, paid, due, status, notes || '', when
+    );
+    const billId = info.lastInsertRowid;
+    const insertItem = db.prepare('INSERT INTO bill_items (bill_id, scan_id, scan_name, price) VALUES (?, ?, ?, ?)');
+    for (const it of items) {
+      insertItem.run(billId, it.scan_id || null, it.scan_name, Number(it.price) || 0);
+    }
+    return billId;
+  });
+
+  try {
+    const billId = tx();
+    const bill = db.prepare('SELECT b.*, d.name as doctor_name FROM bills b LEFT JOIN doctors d ON d.id = b.doctor_id WHERE b.id = ?').get(billId);
+    const billItems = db.prepare('SELECT * FROM bill_items WHERE bill_id = ?').all(billId);
+    res.status(201).json({ ...bill, items: billItems });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/api/bills/:id', (req, res) => {
+  const { patient_name, age, gender, doctor_id, items, discount, paid_amount, notes, created_at } = req.body;
+  const existing = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Bill not found' });
+  if (!patient_name || !patient_name.trim()) return res.status(400).json({ error: 'Patient name is required' });
+  if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one scan is required' });
+
+  const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
+  const disc = Math.max(0, Number(discount) || 0);
+  const paid = Math.max(0, Number(paid_amount) || 0);
+  const due = Math.max(0, total - disc - paid);
+  const status = computeStatus(total, disc, paid);
+  const when = created_at || existing.created_at;
+
+  const tx = db.transaction(() => {
+    db.prepare(`
+      UPDATE bills SET patient_name=?, age=?, gender=?, doctor_id=?, total_amount=?, discount=?, paid_amount=?, due_amount=?, payment_status=?, notes=?, created_at=?
+      WHERE id=?
+    `).run(
+      patient_name.trim(), age ? Number(age) : null, gender || '', doctor_id || null,
+      total, disc, paid, due, status, notes || '', when, req.params.id
+    );
+    db.prepare('DELETE FROM bill_items WHERE bill_id = ?').run(req.params.id);
+    const insertItem = db.prepare('INSERT INTO bill_items (bill_id, scan_id, scan_name, price) VALUES (?, ?, ?, ?)');
+    for (const it of items) {
+      insertItem.run(req.params.id, it.scan_id || null, it.scan_name, Number(it.price) || 0);
+    }
+  });
+
+  try {
+    tx();
+    const bill = db.prepare('SELECT b.*, d.name as doctor_name FROM bills b LEFT JOIN doctors d ON d.id = b.doctor_id WHERE b.id = ?').get(req.params.id);
+    const billItems = db.prepare('SELECT * FROM bill_items WHERE bill_id = ?').all(req.params.id);
+    res.json({ ...bill, items: billItems });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.patch('/api/bills/:id/payment', (req, res) => {
+  const { paid_amount } = req.body;
+  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
+  if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  const paid = Math.max(0, Number(paid_amount));
+  const due = Math.max(0, bill.total_amount - bill.discount - paid);
+  const status = computeStatus(bill.total_amount, bill.discount, paid);
+  db.prepare('UPDATE bills SET paid_amount = ?, due_amount = ?, payment_status = ? WHERE id = ?')
+    .run(paid, due, status, req.params.id);
+  const updated = db.prepare('SELECT b.*, d.name as doctor_name FROM bills b LEFT JOIN doctors d ON d.id = b.doctor_id WHERE b.id = ?').get(req.params.id);
+  res.json(updated);
+});
+
+app.delete('/api/bills/:id', (req, res) => {
+  db.prepare('DELETE FROM bills WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// --- Reports ---
+app.get('/api/reports/doctor', (req, res) => {
+  const { doctor_id, from, to } = req.query;
+  if (!doctor_id) return res.status(400).json({ error: 'doctor_id is required' });
+  const conditions = ['b.doctor_id = ?'];
+  const params = [doctor_id];
+  if (from) { conditions.push('date(b.created_at) >= date(?)'); params.push(from); }
+  if (to) { conditions.push('date(b.created_at) <= date(?)'); params.push(to); }
+  const where = `WHERE ${conditions.join(' AND ')}`;
+
+  const summary = db.prepare(`
+    SELECT
+      COUNT(*) as total_patients,
+      COALESCE(SUM(total_amount), 0) as total_amount,
+      COALESCE(SUM(discount), 0) as total_discount,
+      COALESCE(SUM(paid_amount), 0) as total_paid,
+      COALESCE(SUM(due_amount), 0) as total_due
+    FROM bills b
+    ${where}
+  `).get(...params);
+
+  const bills = db.prepare(`
+    SELECT b.*, d.name as doctor_name,
+      (SELECT group_concat(scan_name, ', ') FROM bill_items WHERE bill_id = b.id) as scan_names
+    FROM bills b
+    LEFT JOIN doctors d ON d.id = b.doctor_id
+    ${where}
+    ORDER BY b.created_at DESC, b.id DESC
+  `).all(...params);
+
+  const doctor = db.prepare('SELECT * FROM doctors WHERE id = ?').get(doctor_id);
+  res.json({ doctor, summary, bills });
+});
+
+app.get('/api/reports/summary', (req, res) => {
+  const { from, to } = req.query;
+  const conditions = [];
+  const params = [];
+  if (from) { conditions.push('date(created_at) >= date(?)'); params.push(from); }
+  if (to) { conditions.push('date(created_at) <= date(?)'); params.push(to); }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const summary = db.prepare(`
+    SELECT
+      COUNT(*) as total_bills,
+      COALESCE(SUM(total_amount), 0) as total_amount,
+      COALESCE(SUM(discount), 0) as total_discount,
+      COALESCE(SUM(paid_amount), 0) as total_paid,
+      COALESCE(SUM(due_amount), 0) as total_due
+    FROM bills ${where}
+  `).get(...params);
+  res.json(summary);
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+});

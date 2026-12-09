@@ -1,0 +1,542 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Trash2, Search, X, UserPlus, CheckCircle2, Calculator, ReceiptIndianRupee } from 'lucide-react';
+import { api } from '../api';
+import { formatCurrency, todayISO, fromLocalInputValue } from '../utils/format';
+import Receipt from '../components/Receipt';
+
+const emptyForm = () => ({
+  patient_name: '',
+  age: '',
+  gender: '',
+  doctor_id: '',
+  discount: '',
+  paid_amount: '',
+  notes: '',
+  created_at: todayISO() + 'T' + new Date().toTimeString().slice(0,5),
+});
+
+export default function BillingPage() {
+  const [doctors, setDoctors] = useState([]);
+  const [scans, setScans] = useState([]);
+  const [form, setForm] = useState(emptyForm());
+  const [selectedScans, setSelectedScans] = useState([]); // [{scan_id, scan_name, price}]
+  const [scanQuery, setScanQuery] = useState('');
+  const [scanPickerOpen, setScanPickerOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [receiptBill, setReceiptBill] = useState(null);
+
+  // new doctor inline
+  const [addingDoctor, setAddingDoctor] = useState(false);
+  const [newDoctorName, setNewDoctorName] = useState('');
+  const [newDoctorPhone, setNewDoctorPhone] = useState('');
+  const [doctorSaving, setDoctorSaving] = useState(false);
+
+  // new scan inline
+  const [addingScan, setAddingScan] = useState(false);
+  const [newScanName, setNewScanName] = useState('');
+  const [newScanPrice, setNewScanPrice] = useState('');
+  const [scanSaving, setScanSaving] = useState(false);
+
+  const loadMeta = async () => {
+    try {
+      const [d, s] = await Promise.all([api.getDoctors(), api.getScans()]);
+      setDoctors(d);
+      setScans(s);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  useEffect(() => { loadMeta(); }, []);
+
+  const totalAmount = useMemo(
+    () => selectedScans.reduce((sum, s) => sum + (Number(s.price) || 0), 0),
+    [selectedScans]
+  );
+  const discount = Math.max(0, Number(form.discount) || 0);
+  const paidAmount = Math.max(0, Number(form.paid_amount) || 0);
+  const netAmount = Math.max(0, totalAmount - discount);
+  const dueAmount = Math.max(0, netAmount - paidAmount);
+
+  const filteredScans = useMemo(() => {
+    const q = scanQuery.trim().toLowerCase();
+    if (!q) return scans;
+    return scans.filter((s) => s.name.toLowerCase().includes(q));
+  }, [scans, scanQuery]);
+
+  const toggleScan = (scan) => {
+    setSelectedScans((prev) => {
+      const exists = prev.find((p) => p.scan_id === scan.id);
+      if (exists) return prev.filter((p) => p.scan_id !== scan.id);
+      return [...prev, { scan_id: scan.id, scan_name: scan.name, price: Number(scan.price) }];
+    });
+  };
+
+  const removeSelectedScan = (scanId) => {
+    setSelectedScans((prev) => prev.filter((p) => p.scan_id !== scanId));
+  };
+
+  const handleAddDoctor = async () => {
+    if (!newDoctorName.trim()) return;
+    setDoctorSaving(true);
+    try {
+      const doc = await api.createDoctor({ name: newDoctorName.trim(), phone: newDoctorPhone.trim() });
+      setDoctors((prev) => [...prev, { ...doc, patient_count: 0 }].sort((a,b) => a.name.localeCompare(b.name)));
+      setForm((f) => ({ ...f, doctor_id: String(doc.id) }));
+      setNewDoctorName('');
+      setNewDoctorPhone('');
+      setAddingDoctor(false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setDoctorSaving(false);
+    }
+  };
+
+  const handleAddScan = async () => {
+    if (!newScanName.trim()) return;
+    setScanSaving(true);
+    try {
+      const scan = await api.createScan({ name: newScanName.trim(), price: Number(newScanPrice) || 0 });
+      setScans((prev) => [...prev, scan].sort((a,b) => a.name.localeCompare(b.name)));
+      setSelectedScans((prev) => [...prev, { scan_id: scan.id, scan_name: scan.name, price: Number(scan.price) }]);
+      setNewScanName('');
+      setNewScanPrice('');
+      setAddingScan(false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setScanSaving(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    if (!form.patient_name.trim()) { setError('Patient name is required.'); return; }
+    if (selectedScans.length === 0) { setError('Select at least one scan/test.'); return; }
+    if (discount > totalAmount) { setError('Discount cannot be greater than total amount.'); return; }
+    if (paidAmount > netAmount) { setError('Paid amount cannot be greater than net amount.'); return; }
+
+    setSaving(true);
+    try {
+      const payload = {
+        patient_name: form.patient_name.trim(),
+        age: form.age ? Number(form.age) : null,
+        gender: form.gender,
+        doctor_id: form.doctor_id ? Number(form.doctor_id) : null,
+        items: selectedScans.map((s) => ({ scan_id: s.scan_id, scan_name: s.scan_name, price: s.price })),
+        discount,
+        paid_amount: paidAmount,
+        notes: form.notes,
+        created_at: fromLocalInputValue(form.created_at),
+      };
+      const bill = await api.createBill(payload);
+      setSuccess(`Bill #${String(bill.id).padStart(5, '0')} created successfully.`);
+      setReceiptBill(bill);
+      setForm(emptyForm());
+      setSelectedScans([]);
+      setScanQuery('');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = () => {
+    setForm(emptyForm());
+    setSelectedScans([]);
+    setError('');
+    setSuccess('');
+    setScanQuery('');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">New Bill</h1>
+          <p className="text-sm text-slate-500 mt-1">Create a patient bill and track payment status.</p>
+        </div>
+        <div className="text-xs text-slate-500 bg-white border border-slate-200 rounded-lg px-3 py-2">
+          <span className="text-slate-400">Date:</span> <span className="font-medium text-slate-700">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })}</span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 flex items-start justify-between gap-3">
+          <span>{error}</span>
+          <button onClick={() => setError('')} className="text-rose-400 hover:text-rose-700"><X size={16} /></button>
+        </div>
+      )}
+      {success && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600" />
+            <span>{success}</span>
+          </div>
+          <button onClick={() => setSuccess('')} className="text-emerald-400 hover:text-emerald-700"><X size={16} /></button>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6">
+          {/* Patient details */}
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm">
+            <div className="px-5 py-4 border-b border-slate-100">
+              <h2 className="text-sm font-semibold text-slate-900">Patient Details</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Basic information about the patient.</p>
+            </div>
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Patient Name <span className="text-rose-500">*</span></span>
+                <input
+                  type="text"
+                  value={form.patient_name}
+                  onChange={(e) => setForm({ ...form, patient_name: e.target.value })}
+                  placeholder="Enter patient full name"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-4">
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-700">Age</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="150"
+                    value={form.age}
+                    onChange={(e) => setForm({ ...form, age: e.target.value })}
+                    placeholder="Years"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-700">Gender</span>
+                  <select
+                    value={form.gender}
+                    onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
+                  >
+                    <option value="">Select</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+              </div>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Bill Date & Time</span>
+                <input
+                  type="datetime-local"
+                  value={form.created_at}
+                  onChange={(e) => setForm({ ...form, created_at: e.target.value })}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                />
+              </label>
+              <div className="block">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-slate-700">Refer Doctor</span>
+                  <button
+                    type="button"
+                    onClick={() => setAddingDoctor((v) => !v)}
+                    className="text-xs font-medium text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
+                  >
+                    <UserPlus size={13} />
+                    {addingDoctor ? 'Cancel' : 'Add new'}
+                  </button>
+                </div>
+                <select
+                  value={form.doctor_id}
+                  onChange={(e) => setForm({ ...form, doctor_id: e.target.value })}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white"
+                >
+                  <option value="">Select referring doctor</option>
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+                {addingDoctor && (
+                  <div className="mt-3 rounded-lg border border-brand-100 bg-brand-50/50 p-3 space-y-2">
+                    <p className="text-xs font-medium text-brand-800">Add new doctor</p>
+                    <input
+                      type="text"
+                      value={newDoctorName}
+                      onChange={(e) => setNewDoctorName(e.target.value)}
+                      placeholder="Doctor name"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    />
+                    <input
+                      type="text"
+                      value={newDoctorPhone}
+                      onChange={(e) => setNewDoctorPhone(e.target.value)}
+                      placeholder="Phone (optional)"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleAddDoctor}
+                        disabled={doctorSaving || !newDoctorName.trim()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                      >
+                        <Plus size={14} /> {doctorSaving ? 'Saving...' : 'Save Doctor'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Scans */}
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Scans / Tests <span className="text-rose-500">*</span></h2>
+                <p className="text-xs text-slate-500 mt-0.5">Select one or more scans for this bill.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddingScan((v) => !v)}
+                className="text-xs font-medium text-brand-600 hover:text-brand-700 inline-flex items-center gap-1 shrink-0"
+              >
+                <Plus size={13} /> {addingScan ? 'Cancel' : 'Add new scan'}
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              {addingScan && (
+                <div className="rounded-lg border border-brand-100 bg-brand-50/50 p-3 flex flex-col sm:flex-row gap-2 sm:items-end">
+                  <label className="block flex-1">
+                    <span className="text-xs font-medium text-brand-800">Scan name</span>
+                    <input
+                      type="text"
+                      value={newScanName}
+                      onChange={(e) => setNewScanName(e.target.value)}
+                      placeholder="e.g. MRI Brain"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    />
+                  </label>
+                  <label className="block w-full sm:w-36">
+                    <span className="text-xs font-medium text-brand-800">Price (₹)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={newScanPrice}
+                      onChange={(e) => setNewScanPrice(e.target.value)}
+                      placeholder="0"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddScan}
+                    disabled={scanSaving || !newScanName.trim()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                  >
+                    <Plus size={15} /> {scanSaving ? 'Saving...' : 'Add'}
+                  </button>
+                </div>
+              )}
+
+              <div className="relative">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={scanQuery}
+                  onChange={(e) => { setScanQuery(e.target.value); setScanPickerOpen(true); }}
+                  onFocus={() => setScanPickerOpen(true)}
+                  placeholder="Search and select scans..."
+                  className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                />
+                {scanPickerOpen && (
+                  <div className="absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg max-h-64 overflow-y-auto">
+                    <div className="sticky top-0 bg-slate-50 px-3 py-2 border-b border-slate-100 flex items-center justify-between">
+                      <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Available scans</span>
+                      <button type="button" onClick={() => setScanPickerOpen(false)} className="text-xs text-slate-500 hover:text-slate-800">Close</button>
+                    </div>
+                    {filteredScans.length === 0 ? (
+                      <div className="px-3 py-6 text-sm text-slate-500 text-center">No scans found.</div>
+                    ) : (
+                      filteredScans.map((scan) => {
+                        const checked = selectedScans.some((p) => p.scan_id === scan.id);
+                        return (
+                          <label key={scan.id} className={`flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-slate-50 border-b border-slate-50 last:border-b-0 ${checked ? 'bg-brand-50/40' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleScan(scan)}
+                              className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                            />
+                            <span className="flex-1 text-sm text-slate-800">{scan.name}</span>
+                            <span className="text-sm font-medium text-slate-600">{formatCurrency(scan.price)}</span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+              {scanPickerOpen && <div className="text-xs text-slate-400">Tip: click outside the list or press Close when done selecting.</div>}
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-medium uppercase tracking-wider text-slate-500">Selected scans ({selectedScans.length})</span>
+                  {selectedScans.length > 0 && (
+                    <button type="button" onClick={() => setSelectedScans([])} className="text-xs text-slate-500 hover:text-rose-600">Clear all</button>
+                  )}
+                </div>
+                {selectedScans.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-8 text-center">
+                    <p className="text-sm text-slate-500">No scans selected yet.</p>
+                    <p className="text-xs text-slate-400 mt-1">Use the search box above to add scans to this bill.</p>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                    <table className="w-full text-sm">
+                      <thead className="bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="text-left px-4 py-2.5 font-medium">Scan / Test</th>
+                          <th className="text-right px-4 py-2.5 font-medium w-32">Price</th>
+                          <th className="w-12 px-2 py-2.5"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {selectedScans.map((s) => (
+                          <tr key={s.scan_id} className="hover:bg-slate-50/60">
+                            <td className="px-4 py-2.5 text-slate-800">{s.scan_name}</td>
+                            <td className="px-4 py-2.5 text-right font-medium text-slate-700">{formatCurrency(s.price)}</td>
+                            <td className="px-2 py-2.5 text-right">
+                              <button type="button" onClick={() => removeSelectedScan(s.scan_id)} className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+                                <Trash2 size={15} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm">
+            <div className="px-5 py-4 border-b border-slate-100">
+              <h2 className="text-sm font-semibold text-slate-900">Notes (optional)</h2>
+            </div>
+            <div className="p-5">
+              <textarea
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                rows={2}
+                placeholder="Any internal note for this bill..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+              />
+            </div>
+          </section>
+        </div>
+
+        {/* Summary */}
+        <div className="lg:col-span-1">
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm sticky top-20">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center">
+                <Calculator size={16} />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Bill Summary</h2>
+                <p className="text-xs text-slate-500">Auto-calculated totals</p>
+              </div>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-600">Total Amount</span>
+                <span className="font-semibold text-slate-900 text-base">{formatCurrency(totalAmount)}</span>
+              </div>
+
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Discount (₹)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.discount}
+                  onChange={(e) => setForm({ ...form, discount: e.target.value })}
+                  placeholder="0.00"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                />
+              </label>
+
+              <div className="flex items-center justify-between text-sm py-2 border-y border-dashed border-slate-200">
+                <span className="text-slate-600">Net Amount</span>
+                <span className="font-semibold text-slate-900">{formatCurrency(netAmount)}</span>
+              </div>
+
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Paid Amount (₹)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.paid_amount}
+                  onChange={(e) => setForm({ ...form, paid_amount: e.target.value })}
+                  placeholder="0.00"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                />
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={() => setForm({ ...form, paid_amount: String(netAmount) })}
+                    className="text-[11px] px-2 py-1 rounded bg-slate-100 text-slate-600 hover:bg-slate-200">Pay full</button>
+                  <button type="button" onClick={() => setForm({ ...form, paid_amount: '' })}
+                    className="text-[11px] px-2 py-1 rounded bg-slate-100 text-slate-600 hover:bg-slate-200">Clear</button>
+                </div>
+              </label>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-slate-600">Paid</span>
+                  <span className="font-medium text-emerald-700">{formatCurrency(paidAmount)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-slate-800">Due Amount</span>
+                  <span className={`text-xl font-bold ${dueAmount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {formatCurrency(dueAmount)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Status: <span className={`font-semibold ${dueAmount <= 0 ? 'text-emerald-700' : paidAmount > 0 ? 'text-amber-700' : 'text-rose-700'}`}>
+                    {dueAmount <= 0 ? 'Paid' : paidAmount > 0 ? 'Partial' : 'Pending'}
+                  </span>
+                </p>
+              </div>
+
+              <div className="pt-2 space-y-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60 shadow-sm shadow-brand-600/20 transition-colors"
+                >
+                  <ReceiptIndianRupee size={17} />
+                  {saving ? 'Saving...' : 'Generate Bill'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      {receiptBill && <Receipt bill={receiptBill} onClose={() => setReceiptBill(null)} />}
+    </div>
+  );
+}
