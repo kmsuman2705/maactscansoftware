@@ -10,3 +10,4 @@ server/data.db-wal
 .env
 .env.*
 !.env.example
+certbot/

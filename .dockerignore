@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+dist
+**/dist
+.git
+.gitignore
+*.db
+*.db-shm
+*.db-wal
+server/data.db
+certbot
+nginx
+DEPLOY.md
+README.md
