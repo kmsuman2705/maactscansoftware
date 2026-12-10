@@ -20,12 +20,19 @@ app.get('/api/doctors', (req, res) => {
   res.json(rows);
 });
 
+function clampPercent(value) {
+  const n = Number(value);
+  if (Number.isNaN(n)) return 0;
+  return Math.min(100, Math.max(0, n));
+}
+
 app.post('/api/doctors', (req, res) => {
-  const { name, phone } = req.body;
+  const { name, phone, commission_percent } = req.body;
   if (!name || !name.trim()) return res.status(400).json({ error: 'Doctor name is required' });
+  const commission = clampPercent(commission_percent);
   try {
-    const info = db.prepare('INSERT INTO doctors (name, phone) VALUES (?, ?)').run(name.trim(), phone || '');
-    res.json({ id: info.lastInsertRowid, name: name.trim(), phone: phone || '' });
+    const info = db.prepare('INSERT INTO doctors (name, phone, commission_percent) VALUES (?, ?, ?)').run(name.trim(), phone || '', commission);
+    res.json({ id: info.lastInsertRowid, name: name.trim(), phone: phone || '', commission_percent: commission });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Doctor already exists' });
     res.status(500).json({ error: e.message });
@@ -33,11 +40,14 @@ app.post('/api/doctors', (req, res) => {
 });
 
 app.put('/api/doctors/:id', (req, res) => {
-  const { name, phone } = req.body;
+  const { name, phone, commission_percent } = req.body;
   if (!name || !name.trim()) return res.status(400).json({ error: 'Doctor name is required' });
+  const commission = clampPercent(commission_percent);
+  const existing = db.prepare('SELECT id FROM doctors WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Doctor not found' });
   try {
-    db.prepare('UPDATE doctors SET name = ?, phone = ? WHERE id = ?').run(name.trim(), phone || '', req.params.id);
-    res.json({ ok: true });
+    db.prepare('UPDATE doctors SET name = ?, phone = ?, commission_percent = ? WHERE id = ?').run(name.trim(), phone || '', commission, req.params.id);
+    res.json({ ok: true, commission_percent: commission });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Doctor already exists' });
     res.status(500).json({ error: e.message });
@@ -69,8 +79,9 @@ app.post('/api/scans', (req, res) => {
 
 app.put('/api/scans/:id', (req, res) => {
   const { name, price } = req.body;
+  if (!name || !String(name).trim()) return res.status(400).json({ error: 'Scan name is required' });
   try {
-    db.prepare('UPDATE scans SET name = ?, price = ? WHERE id = ?').run(name.trim(), Number(price) || 0, req.params.id);
+    db.prepare('UPDATE scans SET name = ?, price = ? WHERE id = ?').run(String(name).trim(), Number(price) || 0, req.params.id);
     res.json({ ok: true });
   } catch (e) {
     if (e.message.includes('UNIQUE')) return res.status(409).json({ error: 'Scan already exists' });
@@ -142,9 +153,13 @@ app.post('/api/bills', (req, res) => {
   const { patient_name, age, gender, doctor_id, items, discount, paid_amount, notes, created_at } = req.body;
   if (!patient_name || !patient_name.trim()) return res.status(400).json({ error: 'Patient name is required' });
   if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one scan is required' });
+  if (items.some((it) => !it || !it.scan_name || !String(it.scan_name).trim())) {
+    return res.status(400).json({ error: 'Each scan must have a name' });
+  }
 
   const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
   const disc = Math.max(0, Number(discount) || 0);
+  if (disc > total) return res.status(400).json({ error: 'Discount cannot exceed total amount' });
   const paid = Math.max(0, Number(paid_amount) || 0);
   const due = Math.max(0, total - disc - paid);
   const status = computeStatus(total, disc, paid);
@@ -185,9 +200,13 @@ app.put('/api/bills/:id', (req, res) => {
   if (!existing) return res.status(404).json({ error: 'Bill not found' });
   if (!patient_name || !patient_name.trim()) return res.status(400).json({ error: 'Patient name is required' });
   if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one scan is required' });
+  if (items.some((it) => !it || !it.scan_name || !String(it.scan_name).trim())) {
+    return res.status(400).json({ error: 'Each scan must have a name' });
+  }
 
   const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
   const disc = Math.max(0, Number(discount) || 0);
+  if (disc > total) return res.status(400).json({ error: 'Discount cannot exceed total amount' });
   const paid = Math.max(0, Number(paid_amount) || 0);
   const due = Math.max(0, total - disc - paid);
   const status = computeStatus(total, disc, paid);
@@ -222,7 +241,7 @@ app.patch('/api/bills/:id/payment', (req, res) => {
   const { paid_amount } = req.body;
   const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
-  const paid = Math.max(0, Number(paid_amount));
+  const paid = Math.max(0, Number(paid_amount) || 0);
   const due = Math.max(0, bill.total_amount - bill.discount - paid);
   const status = computeStatus(bill.total_amount, bill.discount, paid);
   db.prepare('UPDATE bills SET paid_amount = ?, due_amount = ?, payment_status = ? WHERE id = ?')
@@ -238,7 +257,9 @@ app.delete('/api/bills/:id', (req, res) => {
 
 // --- Reports ---
 app.get('/api/reports/doctor', (req, res) => {
-  const { doctor_id, from, to } = req.query;
+  const { doctor_id } = req.query;
+  const from = req.query.from ?? req.query.startDate;
+  const to = req.query.to ?? req.query.endDate;
   if (!doctor_id) return res.status(400).json({ error: 'doctor_id is required' });
   const conditions = ['b.doctor_id = ?'];
   const params = [doctor_id];
@@ -248,7 +269,8 @@ app.get('/api/reports/doctor', (req, res) => {
 
   const summary = db.prepare(`
     SELECT
-      COUNT(*) as total_patients,
+      COUNT(DISTINCT patient_name) as total_patients,
+      COUNT(*) as total_bills,
       COALESCE(SUM(total_amount), 0) as total_amount,
       COALESCE(SUM(discount), 0) as total_discount,
       COALESCE(SUM(paid_amount), 0) as total_paid,
@@ -267,11 +289,20 @@ app.get('/api/reports/doctor', (req, res) => {
   `).all(...params);
 
   const doctor = db.prepare('SELECT * FROM doctors WHERE id = ?').get(doctor_id);
-  res.json({ doctor, summary, bills });
+  if (!doctor) return res.status(404).json({ error: 'Doctor not found' });
+
+  const commission_percent = Number(doctor.commission_percent) || 0;
+  const commission_amount = (Number(summary.total_amount) || 0) * (commission_percent / 100);
+  res.json({
+    doctor,
+    summary: { ...summary, commission_percent, commission_amount },
+    bills,
+  });
 });
 
 app.get('/api/reports/summary', (req, res) => {
-  const { from, to } = req.query;
+  const from = req.query.from ?? req.query.startDate;
+  const to = req.query.to ?? req.query.endDate;
   const conditions = [];
   const params = [];
   if (from) { conditions.push('date(created_at) >= date(?)'); params.push(from); }
@@ -280,6 +311,7 @@ app.get('/api/reports/summary', (req, res) => {
   const summary = db.prepare(`
     SELECT
       COUNT(*) as total_bills,
+      COUNT(DISTINCT patient_name) as total_patients,
       COALESCE(SUM(total_amount), 0) as total_amount,
       COALESCE(SUM(discount), 0) as total_discount,
       COALESCE(SUM(paid_amount), 0) as total_paid,

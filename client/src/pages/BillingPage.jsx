@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2, Search, X, UserPlus, CheckCircle2, Calculator, ReceiptIndianRupee } from 'lucide-react';
 import { api } from '../api';
 import { formatCurrency, todayISO, fromLocalInputValue } from '../utils/format';
@@ -22,6 +22,7 @@ export default function BillingPage() {
   const [selectedScans, setSelectedScans] = useState([]); // [{scan_id, scan_name, price}]
   const [scanQuery, setScanQuery] = useState('');
   const [scanPickerOpen, setScanPickerOpen] = useState(false);
+  const scanPickerRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -31,6 +32,7 @@ export default function BillingPage() {
   const [addingDoctor, setAddingDoctor] = useState(false);
   const [newDoctorName, setNewDoctorName] = useState('');
   const [newDoctorPhone, setNewDoctorPhone] = useState('');
+  const [newDoctorCommission, setNewDoctorCommission] = useState('');
   const [doctorSaving, setDoctorSaving] = useState(false);
 
   // new scan inline
@@ -50,6 +52,17 @@ export default function BillingPage() {
   };
 
   useEffect(() => { loadMeta(); }, []);
+
+  useEffect(() => {
+    if (!scanPickerOpen) return;
+    const onDown = (e) => {
+      if (scanPickerRef.current && !scanPickerRef.current.contains(e.target)) {
+        setScanPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [scanPickerOpen]);
 
   const totalAmount = useMemo(
     () => selectedScans.reduce((sum, s) => sum + (Number(s.price) || 0), 0),
@@ -82,11 +95,12 @@ export default function BillingPage() {
     if (!newDoctorName.trim()) return;
     setDoctorSaving(true);
     try {
-      const doc = await api.createDoctor({ name: newDoctorName.trim(), phone: newDoctorPhone.trim() });
+      const doc = await api.createDoctor({ name: newDoctorName.trim(), phone: newDoctorPhone.trim(), commission_percent: Number(newDoctorCommission) || 0 });
       setDoctors((prev) => [...prev, { ...doc, patient_count: 0 }].sort((a,b) => a.name.localeCompare(b.name)));
       setForm((f) => ({ ...f, doctor_id: String(doc.id) }));
       setNewDoctorName('');
       setNewDoctorPhone('');
+      setNewDoctorCommission('');
       setAddingDoctor(false);
     } catch (e) {
       setError(e.message);
@@ -277,6 +291,19 @@ export default function BillingPage() {
                       placeholder="Phone (optional)"
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                     />
+                    <label className="block">
+                      <span className="text-xs font-medium text-brand-800">Commission %</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        value={newDoctorCommission}
+                        onChange={(e) => setNewDoctorCommission(e.target.value)}
+                        placeholder="0"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                      />
+                    </label>
                     <div className="flex justify-end">
                       <button
                         type="button"
@@ -343,7 +370,7 @@ export default function BillingPage() {
                 </div>
               )}
 
-              <div className="relative">
+              <div className="relative" ref={scanPickerRef}>
                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"

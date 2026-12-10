@@ -29,6 +29,9 @@ body {
   body {
     background: white;
   }
+  body.receipt-open #root {
+    display: none !important;
+  }
   .no-print {
     display: none !important;
   }

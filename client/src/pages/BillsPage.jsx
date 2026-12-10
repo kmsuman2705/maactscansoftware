@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Printer, Pencil, Trash2, IndianRupee, Filter, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../api';
-import { formatCurrency, formatDate, formatDateTime, statusBadge } from '../utils/format';
+import { formatCurrency, formatDate, statusBadge } from '../utils/format';
 import Modal from '../components/Modal';
 import Receipt from '../components/Receipt';
 
@@ -198,15 +198,6 @@ export default function BillsPage() {
     setQ(''); setDoctorFilter(''); setStatusFilter(''); setFrom(''); setTo('');
   };
 
-  const SortHeader = ({ label, k, align = 'left' }) => (
-    <th className={`px-4 py-3 font-medium text-slate-500 ${align === 'right' ? 'text-right' : 'text-left'}`}>
-      <button type="button" onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 hover:text-slate-800">
-        <span>{label}</span>
-        {sortKey === k ? (sortDir === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />) : <span className="w-3.5" />}
-      </button>
-    </th>
-  );
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
@@ -276,13 +267,13 @@ export default function BillsPage() {
           <table className="w-full text-sm min-w-[980px]">
             <thead className="bg-slate-50/80 border-b border-slate-100">
               <tr>
-                <SortHeader label="Bill #" k="id" />
-                <SortHeader label="Date" k="created_at" />
-                <SortHeader label="Patient" k="patient_name" />
+                <SortHeader label="Bill #" k="id" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
+                <SortHeader label="Date" k="created_at" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
+                <SortHeader label="Patient" k="patient_name" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
                 <th className="px-4 py-3 font-medium text-slate-500 text-left">Refer Doctor</th>
                 <th className="px-4 py-3 font-medium text-slate-500 text-left">Scans</th>
-                <SortHeader label="Total" k="total_amount" align="right" />
-                <SortHeader label="Due" k="due_amount" align="right" />
+                <SortHeader label="Total" k="total_amount" align="right" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
+                <SortHeader label="Due" k="due_amount" align="right" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
                 <th className="px-4 py-3 font-medium text-slate-500 text-left">Status</th>
                 <th className="px-4 py-3 font-medium text-slate-500 text-right">Actions</th>
               </tr>
@@ -485,6 +476,17 @@ export default function BillsPage() {
         )}
       </Modal>
     </div>
+  );
+}
+
+function SortHeader({ label, k, align = 'left', sortKey, sortDir, onToggle }) {
+  return (
+    <th className={`px-4 py-3 font-medium text-slate-500 ${align === 'right' ? 'text-right' : 'text-left'}`}>
+      <button type="button" onClick={() => onToggle(k)} className="inline-flex items-center gap-1 hover:text-slate-800">
+        <span>{label}</span>
+        {sortKey === k ? (sortDir === 'asc' ? <ChevronUp size={14} /> : <ChevronDown size={14} />) : <span className="w-3.5" />}
+      </button>
+    </th>
   );
 }
 

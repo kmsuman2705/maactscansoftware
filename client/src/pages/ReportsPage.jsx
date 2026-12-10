@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, Printer, Search, CalendarRange, UserRound, TrendingUp, Wallet, BadgePercent, ReceiptText } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { FileSpreadsheet, Printer, Search, CalendarRange, UserRound, TrendingUp, Wallet, BadgePercent, ReceiptText } from 'lucide-react';
 import { api } from '../api';
 import { formatCurrency, formatDate, todayISO, downloadCsv, statusBadge } from '../utils/format';
 
@@ -34,7 +34,7 @@ export default function ReportsPage() {
     setLoading(true);
     setError('');
     try {
-      const data = await api.getDoctorReport({ doctor_id: doctorId, from, to });
+      const data = await api.getDoctorReport({ doctor_id: doctorId, startDate: from, endDate: to });
       setReport(data);
     } catch (e) {
       setError(e.message);
@@ -49,7 +49,7 @@ export default function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doctorId, from, to]);
 
-  const summary = report?.summary || { total_patients: 0, total_amount: 0, total_discount: 0, total_paid: 0, total_due: 0 };
+  const summary = report?.summary || { total_patients: 0, total_bills: 0, total_amount: 0, total_discount: 0, total_paid: 0, total_due: 0, commission_percent: 0, commission_amount: 0 };
   const bills = report?.bills || [];
 
   const handleExportCsv = () => {
@@ -79,6 +79,8 @@ export default function ReportsPage() {
     const meta = [
       [`Doctor Report - ${docName}`],
       [`Period: ${from || 'Start'} to ${to || 'End'}`],
+      [`Total Referred Amount: ${Number(summary.total_amount).toFixed(2)}`],
+      [`Commission: ${Number(summary.commission_percent).toFixed(2)}%  |  Commission Payable: ${Number(summary.commission_amount).toFixed(2)}`],
       [],
       header,
       ...rows,
@@ -142,11 +144,11 @@ export default function ReportsPage() {
             </select>
           </label>
           <label className="block">
-            <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><CalendarRange size={14} className="text-slate-400" /> From</span>
+            <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><CalendarRange size={14} className="text-slate-400" /> Start Date</span>
             <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20" />
           </label>
           <label className="block">
-            <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><CalendarRange size={14} className="text-slate-400" /> To</span>
+            <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><CalendarRange size={14} className="text-slate-400" /> End Date</span>
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20" />
           </label>
         </div>
@@ -187,6 +189,32 @@ export default function ReportsPage() {
             <StatCard icon={BadgePercent} label="Total Discount" value={formatCurrency(summary.total_discount)} color="bg-amber-50 text-amber-700" />
             <StatCard icon={Wallet} label="Collected" value={formatCurrency(netCollected)} color="bg-emerald-50 text-emerald-700" />
             <StatCard icon={Wallet} label="Total Due" value={formatCurrency(summary.total_due)} color={Number(summary.total_due) > 0 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'} />
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="h-8 w-8 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center">
+                <BadgePercent size={16} />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Referral Commission</h2>
+                <p className="text-xs text-slate-500">{report?.doctor?.name || '—'}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Total Referred Amount</p>
+                <p className="mt-1 text-xl font-semibold text-slate-900">{formatCurrency(summary.total_amount)}</p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Commission %</p>
+                <p className="mt-1 text-xl font-semibold text-slate-900">{Number(summary.commission_percent).toFixed(2)}%</p>
+              </div>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4">
+                <p className="text-xs font-medium uppercase tracking-wider text-emerald-700">Commission Payable</p>
+                <p className="mt-1 text-xl font-semibold text-emerald-700">{formatCurrency(summary.commission_amount)}</p>
+              </div>
+            </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden print-area">

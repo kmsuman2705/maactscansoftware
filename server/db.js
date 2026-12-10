@@ -10,6 +10,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
     phone TEXT DEFAULT '',
+    commission_percent REAL NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime'))
   );
 
@@ -45,6 +46,12 @@ db.exec(`
     FOREIGN KEY (scan_id) REFERENCES scans(id) ON DELETE SET NULL
   );
 `);
+
+// Safe migration: add commission_percent to older databases
+const doctorColumns = db.prepare('PRAGMA table_info(doctors)').all();
+if (!doctorColumns.some((c) => c.name === 'commission_percent')) {
+  db.exec('ALTER TABLE doctors ADD COLUMN commission_percent REAL NOT NULL DEFAULT 0');
+}
 
 // Seed default scans if empty
 const scanCount = db.prepare('SELECT COUNT(*) as c FROM scans').get().c;

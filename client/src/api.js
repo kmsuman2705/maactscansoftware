@@ -36,7 +36,8 @@ export const api = {
   deleteBill: (id) => request(`/bills/${id}`, { method: 'DELETE' }),
 
   getDoctorReport: (params) => {
-    const qs = new URLSearchParams(params);
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== '' && v !== null) qs.set(k, v); });
     return request(`/reports/doctor?${qs.toString()}`);
   },
   getSummary: (params = {}) => {

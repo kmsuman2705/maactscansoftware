@@ -1,8 +1,16 @@
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { formatCurrency, formatDateTime } from '../utils/format';
 
 export default function Receipt({ bill, onClose }) {
+  useEffect(() => {
+    if (!bill) return;
+    document.body.classList.add('receipt-open');
+    return () => document.body.classList.remove('receipt-open');
+  }, [bill]);
+
   if (!bill) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 print:static print:p-0 print:block">
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] no-print" onClick={onClose} />
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto print:shadow-none print:border-none print:max-h-none print:rounded-none print:max-w-none">
@@ -103,6 +111,7 @@ export default function Receipt({ bill, onClose }) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
