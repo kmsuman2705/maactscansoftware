@@ -57,6 +57,24 @@ if (!doctorColumns.some((c) => c.name === 'commission_percent')) {
   db.exec('ALTER TABLE doctors ADD COLUMN commission_percent REAL NOT NULL DEFAULT 0');
 }
 
+// Soft-cancel: cancelled bills stay in history but drop out of totals
+const billColumns = db.prepare('PRAGMA table_info(bills)').all();
+if (!billColumns.some((c) => c.name === 'is_cancelled')) {
+  db.exec('ALTER TABLE bills ADD COLUMN is_cancelled INTEGER NOT NULL DEFAULT 0');
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS expenses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    amount REAL NOT NULL DEFAULT 0,
+    category TEXT DEFAULT '',
+    notes TEXT DEFAULT '',
+    expense_date TEXT NOT NULL DEFAULT (date('now','localtime')),
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+  );
+`);
+
 // Seed default scans if empty
 const scanCount = db.prepare('SELECT COUNT(*) as c FROM scans').get().c;
 if (scanCount === 0) {

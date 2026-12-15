@@ -15,7 +15,7 @@ app.get('/api/doctors', (req, res) => {
   const rows = db.prepare(`
     SELECT d.*, COUNT(b.id) as patient_count
     FROM doctors d
-    LEFT JOIN bills b ON b.doctor_id = d.id
+    LEFT JOIN bills b ON b.doctor_id = d.id AND b.is_cancelled = 0
     GROUP BY d.id
     ORDER BY d.name COLLATE NOCASE
   `).all();
@@ -125,8 +125,12 @@ app.get('/api/bills', (req, res) => {
     params.push(to);
   }
   if (status) {
-    conditions.push('b.payment_status = ?');
-    params.push(status);
+    if (status === 'Cancelled') {
+      conditions.push('b.is_cancelled = 1');
+    } else {
+      conditions.push('b.payment_status = ? AND b.is_cancelled = 0');
+      params.push(status);
+    }
   }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const rows = db.prepare(`
@@ -196,53 +200,11 @@ app.post('/api/bills', (req, res) => {
   }
 });
 
-app.put('/api/bills/:id', (req, res) => {
-  const { patient_name, age, gender, doctor_id, items, discount, paid_amount, notes, created_at } = req.body;
-  const existing = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
-  if (!existing) return res.status(404).json({ error: 'Bill not found' });
-  if (!patient_name || !patient_name.trim()) return res.status(400).json({ error: 'Patient name is required' });
-  if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one scan is required' });
-  if (items.some((it) => !it || !it.scan_name || !String(it.scan_name).trim())) {
-    return res.status(400).json({ error: 'Each scan must have a name' });
-  }
-
-  const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
-  const disc = Math.max(0, Number(discount) || 0);
-  if (disc > total) return res.status(400).json({ error: 'Discount cannot exceed total amount' });
-  const paid = Math.max(0, Number(paid_amount) || 0);
-  const due = Math.max(0, total - disc - paid);
-  const status = computeStatus(total, disc, paid);
-  const when = created_at || existing.created_at;
-
-  const tx = db.transaction(() => {
-    db.prepare(`
-      UPDATE bills SET patient_name=?, age=?, gender=?, doctor_id=?, total_amount=?, discount=?, paid_amount=?, due_amount=?, payment_status=?, notes=?, created_at=?
-      WHERE id=?
-    `).run(
-      patient_name.trim(), age ? Number(age) : null, gender || '', doctor_id || null,
-      total, disc, paid, due, status, notes || '', when, req.params.id
-    );
-    db.prepare('DELETE FROM bill_items WHERE bill_id = ?').run(req.params.id);
-    const insertItem = db.prepare('INSERT INTO bill_items (bill_id, scan_id, scan_name, price) VALUES (?, ?, ?, ?)');
-    for (const it of items) {
-      insertItem.run(req.params.id, it.scan_id || null, it.scan_name, Number(it.price) || 0);
-    }
-  });
-
-  try {
-    tx();
-    const bill = db.prepare('SELECT b.*, d.name as doctor_name FROM bills b LEFT JOIN doctors d ON d.id = b.doctor_id WHERE b.id = ?').get(req.params.id);
-    const billItems = db.prepare('SELECT * FROM bill_items WHERE bill_id = ?').all(req.params.id);
-    res.json({ ...bill, items: billItems });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
 app.patch('/api/bills/:id/payment', (req, res) => {
   const { paid_amount } = req.body;
   const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
   if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  if (bill.is_cancelled) return res.status(400).json({ error: 'Cancelled bills cannot be updated' });
   const paid = Math.max(0, Number(paid_amount) || 0);
   const due = Math.max(0, bill.total_amount - bill.discount - paid);
   const status = computeStatus(bill.total_amount, bill.discount, paid);
@@ -252,9 +214,18 @@ app.patch('/api/bills/:id/payment', (req, res) => {
   res.json(updated);
 });
 
-app.delete('/api/bills/:id', (req, res) => {
-  db.prepare('DELETE FROM bills WHERE id = ?').run(req.params.id);
-  res.json({ ok: true });
+// Soft-cancel: keep bill history, zero out contribution to totals
+app.post('/api/bills/:id/cancel', (req, res) => {
+  const bill = db.prepare('SELECT * FROM bills WHERE id = ?').get(req.params.id);
+  if (!bill) return res.status(404).json({ error: 'Bill not found' });
+  if (bill.is_cancelled) return res.status(400).json({ error: 'Bill is already cancelled' });
+  db.prepare(`
+    UPDATE bills
+    SET is_cancelled = 1, payment_status = 'Cancelled', paid_amount = 0, due_amount = 0
+    WHERE id = ?
+  `).run(req.params.id);
+  const updated = db.prepare('SELECT b.*, d.name as doctor_name FROM bills b LEFT JOIN doctors d ON d.id = b.doctor_id WHERE b.id = ?').get(req.params.id);
+  res.json(updated);
 });
 
 // --- Reports ---
@@ -263,7 +234,7 @@ app.get('/api/reports/doctor', (req, res) => {
   const from = req.query.from ?? req.query.startDate;
   const to = req.query.to ?? req.query.endDate;
   if (!doctor_id) return res.status(400).json({ error: 'doctor_id is required' });
-  const conditions = ['b.doctor_id = ?'];
+  const conditions = ['b.doctor_id = ?', 'b.is_cancelled = 0'];
   const params = [doctor_id];
   if (from) { conditions.push('date(b.created_at) >= date(?)'); params.push(from); }
   if (to) { conditions.push('date(b.created_at) <= date(?)'); params.push(to); }
@@ -305,11 +276,11 @@ app.get('/api/reports/doctor', (req, res) => {
 app.get('/api/reports/summary', (req, res) => {
   const from = req.query.from ?? req.query.startDate;
   const to = req.query.to ?? req.query.endDate;
-  const conditions = [];
+  const conditions = ['is_cancelled = 0'];
   const params = [];
   if (from) { conditions.push('date(created_at) >= date(?)'); params.push(from); }
   if (to) { conditions.push('date(created_at) <= date(?)'); params.push(to); }
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const where = `WHERE ${conditions.join(' AND ')}`;
   const summary = db.prepare(`
     SELECT
       COUNT(*) as total_bills,
@@ -321,6 +292,67 @@ app.get('/api/reports/summary', (req, res) => {
     FROM bills ${where}
   `).get(...params);
   res.json(summary);
+});
+
+// --- Expenses ---
+app.get('/api/expenses', (req, res) => {
+  const { from, to, q } = req.query;
+  const conditions = [];
+  const params = [];
+  if (q) {
+    conditions.push('(title LIKE ? OR category LIKE ? OR notes LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  if (from) { conditions.push('date(expense_date) >= date(?)'); params.push(from); }
+  if (to) { conditions.push('date(expense_date) <= date(?)'); params.push(to); }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const rows = db.prepare(`
+    SELECT * FROM expenses
+    ${where}
+    ORDER BY expense_date DESC, id DESC
+  `).all(...params);
+  res.json(rows);
+});
+
+app.post('/api/expenses', (req, res) => {
+  const { title, amount, category, notes, expense_date } = req.body;
+  if (!title || !String(title).trim()) return res.status(400).json({ error: 'Expense title is required' });
+  const amt = Math.max(0, Number(amount) || 0);
+  if (amt <= 0) return res.status(400).json({ error: 'Amount must be greater than 0' });
+  const when = expense_date || new Date().toISOString().slice(0, 10);
+  try {
+    const info = db.prepare(`
+      INSERT INTO expenses (title, amount, category, notes, expense_date)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(String(title).trim(), amt, category ? String(category).trim() : '', notes || '', when);
+    const row = db.prepare('SELECT * FROM expenses WHERE id = ?').get(info.lastInsertRowid);
+    res.status(201).json(row);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/api/expenses/:id', (req, res) => {
+  const existing = db.prepare('SELECT * FROM expenses WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Expense not found' });
+  const { title, amount, category, notes, expense_date } = req.body;
+  if (!title || !String(title).trim()) return res.status(400).json({ error: 'Expense title is required' });
+  const amt = Math.max(0, Number(amount) || 0);
+  if (amt <= 0) return res.status(400).json({ error: 'Amount must be greater than 0' });
+  const when = expense_date || existing.expense_date;
+  db.prepare(`
+    UPDATE expenses SET title = ?, amount = ?, category = ?, notes = ?, expense_date = ?
+    WHERE id = ?
+  `).run(String(title).trim(), amt, category ? String(category).trim() : '', notes || '', when, req.params.id);
+  const row = db.prepare('SELECT * FROM expenses WHERE id = ?').get(req.params.id);
+  res.json(row);
+});
+
+app.delete('/api/expenses/:id', (req, res) => {
+  const existing = db.prepare('SELECT id FROM expenses WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Expense not found' });
+  db.prepare('DELETE FROM expenses WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
 });
 
 // --- Serve built frontend (production) ---

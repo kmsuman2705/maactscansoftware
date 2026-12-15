@@ -56,6 +56,7 @@ export function statusBadge(status) {
     case 'Paid': return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
     case 'Partial': return 'bg-amber-50 text-amber-700 ring-amber-200';
     case 'Pending': return 'bg-rose-50 text-rose-700 ring-rose-200';
+    case 'Cancelled': return 'bg-slate-100 text-slate-600 ring-slate-300';
     default: return 'bg-gray-50 text-gray-700 ring-gray-200';
   }
 }

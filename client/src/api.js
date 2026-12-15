@@ -31,9 +31,18 @@ export const api = {
   },
   getBill: (id) => request(`/bills/${id}`),
   createBill: (payload) => request('/bills', { method: 'POST', body: JSON.stringify(payload) }),
-  updateBill: (id, payload) => request(`/bills/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   updateBillPayment: (id, paid_amount) => request(`/bills/${id}/payment`, { method: 'PATCH', body: JSON.stringify({ paid_amount }) }),
-  deleteBill: (id) => request(`/bills/${id}`, { method: 'DELETE' }),
+  cancelBill: (id) => request(`/bills/${id}/cancel`, { method: 'POST' }),
+
+  getExpenses: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== '' && v !== null) qs.set(k, v); });
+    const q = qs.toString();
+    return request(`/expenses${q ? `?${q}` : ''}`);
+  },
+  createExpense: (payload) => request('/expenses', { method: 'POST', body: JSON.stringify(payload) }),
+  updateExpense: (id, payload) => request(`/expenses/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteExpense: (id) => request(`/expenses/${id}`, { method: 'DELETE' }),
 
   getDoctorReport: (params) => {
     const qs = new URLSearchParams();

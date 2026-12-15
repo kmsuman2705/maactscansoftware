@@ -4,6 +4,7 @@ import BillingPage from './pages/BillingPage';
 import BillsPage from './pages/BillsPage';
 import ReportsPage from './pages/ReportsPage';
 import ManagePage from './pages/ManagePage';
+import ExpensesPage from './pages/ExpensesPage';
 
 export default function App() {
   return (
@@ -12,6 +13,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route path="/" element={<BillingPage />} />
           <Route path="/bills" element={<BillsPage />} />
+          <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/manage" element={<ManagePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

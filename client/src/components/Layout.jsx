@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { LayoutDashboard, FileText, Stethoscope, Activity, Settings } from 'lucide-react';
+import { LayoutDashboard, FileText, Stethoscope, Activity, Settings, Wallet } from 'lucide-react';
 
 const navItems = [
   { to: '/', label: 'New Bill', icon: FileText, end: true },
   { to: '/bills', label: 'All Bills', icon: LayoutDashboard },
+  { to: '/expenses', label: 'Expenses', icon: Wallet },
   { to: '/reports', label: 'Doctor Reports', icon: Stethoscope },
   { to: '/manage', label: 'Manage', icon: Settings },
 ];
