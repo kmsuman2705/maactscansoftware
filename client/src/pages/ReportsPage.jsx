@@ -55,11 +55,12 @@ export default function ReportsPage() {
   const handleExportCsv = () => {
     if (!report) return;
     const docName = report.doctor?.name || 'Doctor';
-    const header = ['Bill No', 'Date', 'Patient Name', 'Age', 'Gender', 'Scans', 'Total Amount', 'Discount', 'Paid Amount', 'Due Amount', 'Status'];
+    const header = ['Bill No', 'Date', 'Patient Name', 'Mobile', 'Age', 'Gender', 'Scans', 'Total Amount', 'Discount', 'Paid Amount', 'Due Amount', 'Status'];
     const rows = bills.map((b) => [
       `#${String(b.id).padStart(5, '0')}`,
       formatDate(b.created_at),
       b.patient_name,
+      b.patient_mobile || '',
       b.age ?? '',
       b.gender ?? '',
       b.scan_names || '',
@@ -69,7 +70,7 @@ export default function ReportsPage() {
       Number(b.due_amount).toFixed(2),
       b.payment_status,
     ]);
-    const totalsRow = ['TOTAL', '', '', '', '', `${summary.total_patients} patients`,
+    const totalsRow = ['TOTAL', '', '', '', '', '', `${summary.total_patients} patients`,
       Number(summary.total_amount).toFixed(2),
       Number(summary.total_discount).toFixed(2),
       Number(summary.total_paid).toFixed(2),
@@ -260,7 +261,9 @@ export default function ReportsPage() {
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDate(b.created_at)}</td>
                         <td className="px-4 py-3">
                           <div className="font-medium text-slate-800 dark:text-slate-100">{b.patient_name}</div>
-                          <div className="text-xs text-slate-400 dark:text-slate-500">{b.age ? `${b.age} yrs` : ''}{b.age && b.gender ? ' • ' : ''}{b.gender || ''}</div>
+                          <div className="text-xs text-slate-400 dark:text-slate-500">
+                            {[b.age ? `${b.age} yrs` : '', b.gender || '', b.patient_mobile || ''].filter(Boolean).join(' • ')}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 max-w-[260px]"><div className="truncate" title={b.scan_names || ''}>{b.scan_names || '—'}</div></td>
                         <td className="px-4 py-3 text-right text-slate-800 dark:text-slate-100 whitespace-nowrap">{formatCurrency(b.total_amount)}</td>

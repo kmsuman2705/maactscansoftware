@@ -109,8 +109,8 @@ app.get('/api/bills', (req, res) => {
   const conditions = [];
   const params = [];
   if (q) {
-    conditions.push('(b.patient_name LIKE ? OR d.name LIKE ? OR CAST(b.id AS TEXT) LIKE ?)');
-    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    conditions.push('(b.patient_name LIKE ? OR b.patient_mobile LIKE ? OR d.name LIKE ? OR CAST(b.id AS TEXT) LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
   if (doctor_id) {
     conditions.push('b.doctor_id = ?');
@@ -156,13 +156,14 @@ app.get('/api/bills/:id', (req, res) => {
 });
 
 app.post('/api/bills', (req, res) => {
-  const { patient_name, age, gender, doctor_id, items, discount, paid_amount, notes, created_at } = req.body;
+  const { patient_name, patient_mobile, age, gender, doctor_id, items, discount, paid_amount, notes, created_at } = req.body;
   if (!patient_name || !patient_name.trim()) return res.status(400).json({ error: 'Patient name is required' });
   if (!items || !Array.isArray(items) || items.length === 0) return res.status(400).json({ error: 'At least one scan is required' });
   if (items.some((it) => !it || !it.scan_name || !String(it.scan_name).trim())) {
     return res.status(400).json({ error: 'Each scan must have a name' });
   }
 
+  const mobile = patient_mobile ? String(patient_mobile).trim() : '';
   const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
   const disc = Math.max(0, Number(discount) || 0);
   if (disc > total) return res.status(400).json({ error: 'Discount cannot exceed total amount' });
@@ -173,10 +174,11 @@ app.post('/api/bills', (req, res) => {
 
   const tx = db.transaction(() => {
     const info = db.prepare(`
-      INSERT INTO bills (patient_name, age, gender, doctor_id, total_amount, discount, paid_amount, due_amount, payment_status, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO bills (patient_name, patient_mobile, age, gender, doctor_id, total_amount, discount, paid_amount, due_amount, payment_status, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       patient_name.trim(),
+      mobile,
       age ? Number(age) : null,
       gender || '',
       doctor_id || null,

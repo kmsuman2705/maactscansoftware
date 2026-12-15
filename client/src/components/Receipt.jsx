@@ -43,6 +43,9 @@ export default function Receipt({ bill, onClose }) {
               <p className="text-xs uppercase tracking-wider text-slate-400 font-medium">Bill To</p>
               <p className="text-lg font-semibold text-slate-900 mt-1">{bill.patient_name}</p>
               <p className="text-sm text-slate-600">Age: {bill.age ?? '-'} {bill.gender ? `• ${bill.gender}` : ''}</p>
+              {bill.patient_mobile ? (
+                <p className="text-sm text-slate-600">Mobile: <span className="font-medium text-slate-800">{bill.patient_mobile}</span></p>
+              ) : null}
               <p className="text-sm text-slate-600">Referred By: <span className="font-medium text-slate-800">{bill.doctor_name || '—'}</span></p>
             </div>
             <div className="text-right">

@@ -27,6 +27,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS bills (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     patient_name TEXT NOT NULL,
+    patient_mobile TEXT DEFAULT '',
     age INTEGER,
     gender TEXT DEFAULT '',
     doctor_id INTEGER,
@@ -61,6 +62,9 @@ if (!doctorColumns.some((c) => c.name === 'commission_percent')) {
 const billColumns = db.prepare('PRAGMA table_info(bills)').all();
 if (!billColumns.some((c) => c.name === 'is_cancelled')) {
   db.exec('ALTER TABLE bills ADD COLUMN is_cancelled INTEGER NOT NULL DEFAULT 0');
+}
+if (!billColumns.some((c) => c.name === 'patient_mobile')) {
+  db.exec("ALTER TABLE bills ADD COLUMN patient_mobile TEXT DEFAULT ''");
 }
 
 db.exec(`

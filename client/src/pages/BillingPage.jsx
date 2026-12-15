@@ -6,6 +6,7 @@ import Receipt from '../components/Receipt';
 
 const emptyForm = () => ({
   patient_name: '',
+  patient_mobile: '',
   age: '',
   gender: '',
   doctor_id: '',
@@ -139,6 +140,7 @@ export default function BillingPage() {
     try {
       const payload = {
         patient_name: form.patient_name.trim(),
+        patient_mobile: form.patient_mobile.trim(),
         age: form.age ? Number(form.age) : null,
         gender: form.gender,
         doctor_id: form.doctor_id ? Number(form.doctor_id) : null,
@@ -213,6 +215,17 @@ export default function BillingPage() {
                   value={form.patient_name}
                   onChange={(e) => setForm({ ...form, patient_name: e.target.value })}
                   placeholder="Enter patient full name"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Mobile Number</span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  value={form.patient_mobile}
+                  onChange={(e) => setForm({ ...form, patient_mobile: e.target.value.replace(/[^\d+\s-]/g, '') })}
+                  placeholder="e.g. 9876543210"
                   className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-50 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-950 dark:text-slate-100"
                 />
               </label>

@@ -175,7 +175,7 @@ export default function BillsPage() {
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search by patient, doctor, or bill #..."
+                placeholder="Search by patient, mobile, doctor, or bill #..."
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-600 pl-9 pr-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -239,7 +239,9 @@ export default function BillsPage() {
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDate(b.created_at)}</td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-800 dark:text-slate-100">{b.patient_name}</div>
-                        <div className="text-xs text-slate-400 dark:text-slate-500">{b.age ? `${b.age} yrs` : ''}{b.age && b.gender ? ' • ' : ''}{b.gender || ''}</div>
+                        <div className="text-xs text-slate-400 dark:text-slate-500">
+                          {[b.age ? `${b.age} yrs` : '', b.gender || '', b.patient_mobile || ''].filter(Boolean).join(' • ')}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{b.doctor_name || <span className="text-slate-400 dark:text-slate-500">—</span>}</td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300 max-w-[220px]">
