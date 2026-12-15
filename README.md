@@ -1,6 +1,6 @@
-# MAACT Scan Diagnostic Centre — Billing & Referral Management
+# MAACT Scan — Billing & Referral Management
 
-A clean, fast web app for MAACT Scan Diagnostic Centre billing and doctor referral tracking.
+A clean, fast web app for MAACT Scan billing and doctor referral tracking.
 
 ## Stack
 - **Frontend:** React (Vite) + Tailwind CSS

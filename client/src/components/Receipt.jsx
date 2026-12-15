@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { formatCurrency, formatDateTime } from '../utils/format';
+import { formatCurrency, formatDateTime, printWithTitle } from '../utils/format';
 
 export default function Receipt({ bill, onClose }) {
   useEffect(() => {
@@ -8,6 +8,11 @@ export default function Receipt({ bill, onClose }) {
     document.body.classList.add('receipt-open');
     return () => document.body.classList.remove('receipt-open');
   }, [bill]);
+
+  const handlePrint = () => {
+    const billNo = String(bill.id).padStart(5, '0');
+    printWithTitle(`MAACT Scan - Bill #${billNo}`);
+  };
 
   if (!bill) return null;
   return createPortal(
@@ -17,7 +22,7 @@ export default function Receipt({ bill, onClose }) {
         <div className="no-print flex items-center justify-between px-5 py-3 border-b border-slate-100 sticky top-0 bg-white/95 backdrop-blur z-10">
           <h3 className="text-sm font-semibold text-slate-800">Receipt Preview</h3>
           <div className="flex items-center gap-2">
-            <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700 transition-colors">
+            <button onClick={handlePrint} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700 transition-colors">
               Print Receipt
             </button>
             <button onClick={onClose} className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
@@ -29,8 +34,7 @@ export default function Receipt({ bill, onClose }) {
         <div className="p-8 print-area print:p-6" id="receipt-print">
           <div className="text-center border-b border-slate-200 pb-5 mb-5">
             <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-brand-600 text-white font-bold text-lg mb-2">M</div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">MAACT Scan Diagnostic Centre</h1>
-            <p className="text-sm text-slate-500 mt-1">Quality Diagnostics • Trusted Care</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">MAACT Scan</h1>
             <p className="text-xs text-slate-400 mt-1">Phone: +91-XXXXXXXXXX • Email: info@maactscan.local</p>
           </div>
 
@@ -102,7 +106,7 @@ export default function Receipt({ bill, onClose }) {
 
           <div className="mt-10 pt-5 border-t border-dashed border-slate-300 flex items-end justify-between text-xs text-slate-500">
             <div>
-              <p>Thank you for choosing MAACT Scan Diagnostic Centre.</p>
+              <p>Thank you for choosing MAACT Scan.</p>
               <p className="mt-1">This is a computer-generated receipt.</p>
             </div>
             <div className="text-right">

@@ -51,12 +51,26 @@ export function downloadCsv(filename, rows) {
   URL.revokeObjectURL(url);
 }
 
+/** Sets document title for browser Save-as-PDF filename, then prints. */
+export function printWithTitle(title) {
+  const previous = document.title;
+  document.title = title || 'MAACT Scan';
+  const restore = () => {
+    document.title = previous;
+    window.removeEventListener('afterprint', restore);
+  };
+  window.addEventListener('afterprint', restore);
+  // Fallback if afterprint doesn't fire (some browsers)
+  setTimeout(restore, 2000);
+  window.print();
+}
+
 export function statusBadge(status) {
   switch (status) {
-    case 'Paid': return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
-    case 'Partial': return 'bg-amber-50 text-amber-700 ring-amber-200';
-    case 'Pending': return 'bg-rose-50 text-rose-700 ring-rose-200';
-    case 'Cancelled': return 'bg-slate-100 text-slate-600 ring-slate-300';
-    default: return 'bg-gray-50 text-gray-700 ring-gray-200';
+    case 'Paid': return 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-900';
+    case 'Partial': return 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-900';
+    case 'Pending': return 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-900';
+    case 'Cancelled': return 'bg-slate-100 text-slate-600 ring-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600';
+    default: return 'bg-gray-50 text-gray-700 ring-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600';
   }
 }

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-brand-50: #eef7ff;
   --color-brand-100: #d9edff;
@@ -23,11 +25,32 @@ body {
   font-family: var(--font-sans);
   background: #f5f7fb;
   color: #1a2233;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+html.dark body {
+  background: #0b1220;
+  color: #e2e8f0;
+}
+
+/* Form controls look correct in dark mode */
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  color-scheme: dark;
 }
 
 @media print {
+  html.dark body {
+    background: white !important;
+    color: #1a2233 !important;
+  }
   body {
     background: white;
+  }
+  /* Receipts always print light */
+  .print-area, .print-area * {
+    color-scheme: light !important;
   }
   body.receipt-open #root {
     display: none !important;
@@ -52,3 +75,5 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #cfd8e3; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #9fb0c7; }
+html.dark ::-webkit-scrollbar-thumb { background: #334155; }
+html.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
