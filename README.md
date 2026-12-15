@@ -1,6 +1,6 @@
-# MAACT Scan — Billing & Referral Management
+# MAA CT Scan Diagnostic Center — Billing & Referral Management
 
-A clean, fast web app for MAACT Scan billing and doctor referral tracking.
+A clean, fast web app for MAA CT Scan Diagnostic Center billing and doctor referral tracking.
 
 ## Stack
 - **Frontend:** React (Vite) + Tailwind CSS

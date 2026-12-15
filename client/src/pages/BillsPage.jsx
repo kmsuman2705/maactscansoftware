@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Printer, Ban, IndianRupee, Filter, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../api';
-import { formatCurrency, formatDate, statusBadge } from '../utils/format';
+import { formatBillNo, formatCurrency, formatDate, statusBadge } from '../utils/format';
 import Modal from '../components/Modal';
 import Receipt from '../components/Receipt';
 
@@ -128,7 +128,7 @@ export default function BillsPage() {
 
   const handleCancel = async (bill) => {
     if (bill.is_cancelled) return;
-    if (!confirm(`Cancel bill #${String(bill.id).padStart(5, '0')} for ${bill.patient_name}? Its total amount will be deducted from reports.`)) return;
+    if (!confirm(`Cancel bill ${formatBillNo(bill)} for ${bill.patient_name}? Its total amount will be deducted from reports.`)) return;
     try {
       await api.cancelBill(bill.id);
       await load();
@@ -175,7 +175,7 @@ export default function BillsPage() {
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search by patient, mobile, doctor, or bill #..."
+                placeholder="Search by patient, mobile, doctor, or bill no..."
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-600 pl-9 pr-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
@@ -211,7 +211,7 @@ export default function BillsPage() {
           <table className="w-full text-sm min-w-[980px]">
             <thead className="bg-slate-50 dark:bg-slate-800/70/80 dark:bg-slate-800/80 border-b border-slate-100 dark:border-slate-800">
               <tr>
-                <SortHeader label="Bill #" k="id" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
+                <SortHeader label="Bill No" k="id" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
                 <SortHeader label="Date" k="created_at" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
                 <SortHeader label="Patient" k="patient_name" sortKey={sortKey} sortDir={sortDir} onToggle={toggleSort} />
                 <th className="px-4 py-3 font-medium text-slate-500 dark:text-slate-400 text-left">Refer Doctor</th>
@@ -235,7 +235,7 @@ export default function BillsPage() {
                   const cancelled = !!b.is_cancelled;
                   return (
                     <tr key={b.id} className={`hover:bg-slate-50 dark:hover:bg-slate-800/60 dark:hover:bg-slate-800/50 ${cancelled ? 'opacity-60' : ''}`}>
-                      <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">#{String(b.id).padStart(5, '0')}</td>
+                      <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">{formatBillNo(b)}</td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDate(b.created_at)}</td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-800 dark:text-slate-100">{b.patient_name}</div>
@@ -301,7 +301,7 @@ export default function BillsPage() {
           <div className="space-y-4">
             <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-sm">
               <div className="flex justify-between"><span className="text-slate-500 dark:text-slate-400">Patient</span><span className="font-medium text-slate-800 dark:text-slate-100">{paymentBill.patient_name}</span></div>
-              <div className="flex justify-between mt-1"><span className="text-slate-500 dark:text-slate-400">Bill</span><span className="font-medium text-slate-800 dark:text-slate-100">#{String(paymentBill.id).padStart(5,'0')}</span></div>
+              <div className="flex justify-between mt-1"><span className="text-slate-500 dark:text-slate-400">Bill</span><span className="font-medium text-slate-800 dark:text-slate-100">{formatBillNo(paymentBill)}</span></div>
               <div className="flex justify-between mt-1"><span className="text-slate-500 dark:text-slate-400">Net Amount</span><span className="font-medium text-slate-800 dark:text-slate-100">{formatCurrency(Number(paymentBill.total_amount) - Number(paymentBill.discount))}</span></div>
               <div className="flex justify-between mt-1"><span className="text-slate-500 dark:text-slate-400">Current Due</span><span className="font-semibold text-rose-600 dark:text-rose-400">{formatCurrency(paymentBill.due_amount)}</span></div>
             </div>

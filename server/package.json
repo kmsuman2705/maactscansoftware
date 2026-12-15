@@ -1,7 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "MAACT Scan billing API",
+  "description": "MAA CT Scan Diagnostic Center billing API",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

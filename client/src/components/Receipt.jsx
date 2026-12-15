@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { formatCurrency, formatDateTime, printWithTitle } from '../utils/format';
+import { BRAND_NAME, formatBillNo, formatCurrency, formatDateTime, printWithTitle } from '../utils/format';
 
 export default function Receipt({ bill, onClose }) {
   useEffect(() => {
@@ -9,9 +9,10 @@ export default function Receipt({ bill, onClose }) {
     return () => document.body.classList.remove('receipt-open');
   }, [bill]);
 
+  const billNo = formatBillNo(bill);
+
   const handlePrint = () => {
-    const billNo = String(bill.id).padStart(5, '0');
-    printWithTitle(`MAACT Scan - Bill #${billNo}`);
+    printWithTitle(`${BRAND_NAME} - ${billNo}`);
   };
 
   if (!bill) return null;
@@ -20,10 +21,10 @@ export default function Receipt({ bill, onClose }) {
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] no-print" onClick={onClose} />
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto print:shadow-none print:border-none print:max-h-none print:rounded-none print:max-w-none">
         <div className="no-print flex items-center justify-between px-5 py-3 border-b border-slate-100 sticky top-0 bg-white/95 backdrop-blur z-10">
-          <h3 className="text-sm font-semibold text-slate-800">Receipt Preview</h3>
+          <h3 className="text-sm font-semibold text-slate-800">Bill Preview</h3>
           <div className="flex items-center gap-2">
             <button onClick={handlePrint} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700 transition-colors">
-              Print Receipt
+              Print Bill
             </button>
             <button onClick={onClose} className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
               Close
@@ -34,7 +35,7 @@ export default function Receipt({ bill, onClose }) {
         <div className="p-8 print-area print:p-6" id="receipt-print">
           <div className="text-center border-b border-slate-200 pb-5 mb-5">
             <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-brand-600 text-white font-bold text-lg mb-2">M</div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">MAACT Scan</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{BRAND_NAME}</h1>
             <p className="text-xs text-slate-400 mt-1">Phone: +91-XXXXXXXXXX • Email: info@maactscan.local</p>
           </div>
 
@@ -46,11 +47,11 @@ export default function Receipt({ bill, onClose }) {
               {bill.patient_mobile ? (
                 <p className="text-sm text-slate-600">Mobile: <span className="font-medium text-slate-800">{bill.patient_mobile}</span></p>
               ) : null}
-              <p className="text-sm text-slate-600">Referred By: <span className="font-medium text-slate-800">{bill.doctor_name || '—'}</span></p>
+              <p className="text-sm text-slate-600">Referred By: <span className="font-medium text-slate-800">{bill.doctor_name || 'Self'}</span></p>
             </div>
             <div className="text-right">
-              <p className="text-xs uppercase tracking-wider text-slate-400 font-medium">Invoice</p>
-              <p className="text-lg font-semibold text-slate-900 mt-1">#{String(bill.id).padStart(5, '0')}</p>
+              <p className="text-xs uppercase tracking-wider text-slate-400 font-medium">Bill No</p>
+              <p className="text-lg font-semibold text-slate-900 mt-1">{billNo}</p>
               <p className="text-sm text-slate-600">{formatDateTime(bill.created_at)}</p>
               <p className="mt-2">
                 <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
@@ -109,8 +110,8 @@ export default function Receipt({ bill, onClose }) {
 
           <div className="mt-10 pt-5 border-t border-dashed border-slate-300 flex items-end justify-between text-xs text-slate-500">
             <div>
-              <p>Thank you for choosing MAACT Scan.</p>
-              <p className="mt-1">This is a computer-generated receipt.</p>
+              <p>Thank you for choosing {BRAND_NAME}.</p>
+              <p className="mt-1">This is a computer generated bill.</p>
             </div>
             <div className="text-right">
               <div className="h-10"></div>

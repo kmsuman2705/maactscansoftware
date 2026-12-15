@@ -1,6 +1,19 @@
+export const BRAND_NAME = 'MAA CT Scan Diagnostic Center';
+export const BRAND_SHORT = 'MAA CT Scan';
+
 export function formatCurrency(amount) {
   const n = Number(amount || 0);
   return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function formatBillNo(billOrId) {
+  if (billOrId && typeof billOrId === 'object') {
+    if (billOrId.bill_no) return billOrId.bill_no;
+    if (billOrId.id != null) return `MCS-${String(billOrId.id).padStart(5, '0')}`;
+    return '—';
+  }
+  if (billOrId == null || billOrId === '') return '—';
+  return `MCS-${String(billOrId).padStart(5, '0')}`;
 }
 
 export function formatDate(dateStr) {
@@ -54,7 +67,7 @@ export function downloadCsv(filename, rows) {
 /** Sets document title for browser Save-as-PDF filename, then prints. */
 export function printWithTitle(title) {
   const previous = document.title;
-  document.title = title || 'MAACT Scan';
+  document.title = title || BRAND_NAME;
   const restore = () => {
     document.title = previous;
     window.removeEventListener('afterprint', restore);

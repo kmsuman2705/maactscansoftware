@@ -1,6 +1,6 @@
-# Deployment Guide — MAACT Scan on AWS EC2 (Docker + Nginx + SSL)
+# Deployment Guide — MAA CT Scan Diagnostic Center on AWS EC2 (Docker + Nginx + SSL)
 
-Yeh guide step-by-step batati hai ki MAACT Scan ko ek **AWS EC2 (Ubuntu)** server par
+Yeh guide step-by-step batati hai ki MAA CT Scan Diagnostic Center ko ek **AWS EC2 (Ubuntu)** server par
 Docker ke saath kaise deploy karein, Nginx reverse proxy lagayein, aur
 **Let's Encrypt (Certbot)** se free HTTPS enable karein.
 

@@ -26,6 +26,7 @@ db.exec(`
 
   CREATE TABLE IF NOT EXISTS bills (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_no TEXT UNIQUE,
     patient_name TEXT NOT NULL,
     patient_mobile TEXT DEFAULT '',
     age INTEGER,
@@ -65,6 +66,21 @@ if (!billColumns.some((c) => c.name === 'is_cancelled')) {
 }
 if (!billColumns.some((c) => c.name === 'patient_mobile')) {
   db.exec("ALTER TABLE bills ADD COLUMN patient_mobile TEXT DEFAULT ''");
+}
+if (!billColumns.some((c) => c.name === 'bill_no')) {
+  db.exec('ALTER TABLE bills ADD COLUMN bill_no TEXT');
+}
+
+// Backfill serial numbers for older bills
+const missingBillNos = db.prepare('SELECT id FROM bills WHERE bill_no IS NULL OR bill_no = \'\'').all();
+if (missingBillNos.length) {
+  const setNo = db.prepare('UPDATE bills SET bill_no = ? WHERE id = ?');
+  const backfill = db.transaction((rows) => {
+    for (const row of rows) {
+      setNo.run(`MCS-${String(row.id).padStart(5, '0')}`, row.id);
+    }
+  });
+  backfill(missingBillNos);
 }
 
 db.exec(`
@@ -111,7 +127,7 @@ const docCount = db.prepare('SELECT COUNT(*) as c FROM doctors').get().c;
 if (docCount === 0) {
   const insert = db.prepare('INSERT INTO doctors (name, phone) VALUES (?, ?)');
   const defaults = [
-    ['Dr. Self / Walk-in', ''],
+    ['Self', ''],
     ['Dr. Sharma', ''],
     ['Dr. Patel', ''],
   ];
@@ -119,6 +135,17 @@ if (docCount === 0) {
     for (const [name, phone] of items) insert.run(name, phone);
   });
   seed(defaults);
+}
+
+// Ensure mandatory fallback doctor "Self" always exists
+const selfDoctor = db.prepare("SELECT id, name FROM doctors WHERE lower(name) = 'self'").get();
+if (!selfDoctor) {
+  const legacy = db.prepare("SELECT id FROM doctors WHERE name LIKE '%Self%' OR name LIKE '%Walk-in%' LIMIT 1").get();
+  if (legacy) {
+    db.prepare("UPDATE doctors SET name = 'Self' WHERE id = ?").run(legacy.id);
+  } else {
+    db.prepare("INSERT INTO doctors (name, phone, commission_percent) VALUES ('Self', '', 0)").run();
+  }
 }
 
 module.exports = db;

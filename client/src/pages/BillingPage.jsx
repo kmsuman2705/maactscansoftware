@@ -47,6 +47,11 @@ export default function BillingPage() {
       const [d, s] = await Promise.all([api.getDoctors(), api.getScans()]);
       setDoctors(d);
       setScans(s);
+      setForm((f) => {
+        if (f.doctor_id) return f;
+        const self = d.find((x) => /^self$/i.test(x.name)) || d[0];
+        return self ? { ...f, doctor_id: String(self.id) } : f;
+      });
     } catch (e) {
       setError(e.message);
     }
@@ -132,6 +137,7 @@ export default function BillingPage() {
     setError('');
     setSuccess('');
     if (!form.patient_name.trim()) { setError('Patient name is required.'); return; }
+    if (!form.doctor_id) { setError('Refer doctor is required. Select Self if no doctor is available.'); return; }
     if (selectedScans.length === 0) { setError('Select at least one scan/test.'); return; }
     if (discount > totalAmount) { setError('Discount cannot be greater than total amount.'); return; }
     if (paidAmount > netAmount) { setError('Paid amount cannot be greater than net amount.'); return; }
@@ -151,9 +157,12 @@ export default function BillingPage() {
         created_at: fromLocalInputValue(form.created_at),
       };
       const bill = await api.createBill(payload);
-      setSuccess(`Bill #${String(bill.id).padStart(5, '0')} created successfully.`);
+      setSuccess(`Bill ${bill.bill_no || `MCS-${String(bill.id).padStart(5, '0')}`} created successfully.`);
       setReceiptBill(bill);
-      setForm(emptyForm());
+      const reset = emptyForm();
+      const self = doctors.find((x) => /^self$/i.test(x.name)) || doctors[0];
+      if (self) reset.doctor_id = String(self.id);
+      setForm(reset);
       setSelectedScans([]);
       setScanQuery('');
     } catch (e) {
@@ -267,7 +276,7 @@ export default function BillingPage() {
               </label>
               <div className="block">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Refer Doctor</span>
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Refer Doctor <span className="text-rose-500">*</span></span>
                   <button
                     type="button"
                     onClick={() => setAddingDoctor((v) => !v)}
@@ -278,15 +287,17 @@ export default function BillingPage() {
                   </button>
                 </div>
                 <select
+                  required
                   value={form.doctor_id}
                   onChange={(e) => setForm({ ...form, doctor_id: e.target.value })}
                   className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-50 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-white dark:bg-slate-900"
                 >
-                  <option value="">Select referring doctor</option>
+                  <option value="" disabled>Select referring doctor</option>
                   {doctors.map((d) => (
                     <option key={d.id} value={d.id}>{d.name}</option>
                   ))}
                 </select>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Mandatory. Choose <span className="font-medium text-slate-600 dark:text-slate-300">Self</span> if no referring doctor is available.</p>
                 {addingDoctor && (
                   <div className="mt-3 rounded-lg border border-brand-100 bg-brand-50 dark:bg-brand-950/50 p-3 space-y-2">
                     <p className="text-xs font-medium text-brand-800">Add new doctor</p>

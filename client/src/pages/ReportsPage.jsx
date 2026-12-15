@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FileSpreadsheet, Printer, Search, CalendarRange, UserRound, TrendingUp, Wallet, BadgePercent, ReceiptText } from 'lucide-react';
 import { api } from '../api';
-import { formatCurrency, formatDate, todayISO, downloadCsv, statusBadge, printWithTitle } from '../utils/format';
+import { BRAND_NAME, formatBillNo, formatCurrency, formatDate, todayISO, downloadCsv, statusBadge, printWithTitle } from '../utils/format';
 
 function monthStart() {
   const d = new Date();
@@ -57,7 +57,7 @@ export default function ReportsPage() {
     const docName = report.doctor?.name || 'Doctor';
     const header = ['Bill No', 'Date', 'Patient Name', 'Mobile', 'Age', 'Gender', 'Scans', 'Total Amount', 'Discount', 'Paid Amount', 'Due Amount', 'Status'];
     const rows = bills.map((b) => [
-      `#${String(b.id).padStart(5, '0')}`,
+      formatBillNo(b),
       formatDate(b.created_at),
       b.patient_name,
       b.patient_mobile || '',
@@ -78,7 +78,7 @@ export default function ReportsPage() {
       ''
     ];
     const meta = [
-      [`MAACT Scan - Doctor Report - ${docName}`],
+      [`${BRAND_NAME} - Doctor Report - ${docName}`],
       [`Period: ${from || 'Start'} to ${to || 'End'}`],
       [`Total Referred Amount: ${Number(summary.total_amount).toFixed(2)}`],
       [`Commission: ${Number(summary.commission_percent).toFixed(2)}%  |  Commission Payable: ${Number(summary.commission_amount).toFixed(2)}`],
@@ -89,12 +89,12 @@ export default function ReportsPage() {
       totalsRow,
     ];
     const safeName = docName.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
-    downloadCsv(`MAACT_Scan_doctor_report_${safeName}_${from || 'all'}_${to || 'all'}.csv`, meta);
+    downloadCsv(`MAA_CT_Scan_doctor_report_${safeName}_${from || 'all'}_${to || 'all'}.csv`, meta);
   };
 
   const handlePrint = () => {
     const docName = report?.doctor?.name || 'Doctor';
-    printWithTitle(`MAACT Scan - Doctor Report - ${docName}`);
+    printWithTitle(`${BRAND_NAME} - Doctor Report - ${docName}`);
   };
 
   const netCollected = Number(summary.total_paid) || 0;
@@ -171,7 +171,7 @@ export default function ReportsPage() {
 
       {/* Print header */}
       <div className="hidden print:block mb-4">
-        <p className="text-sm font-semibold text-slate-900">MAACT Scan</p>
+        <p className="text-sm font-semibold text-slate-900">{BRAND_NAME}</p>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 mt-1">Doctor Referral Report</h1>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">Doctor: <span className="font-semibold">{report?.doctor?.name || '-'}</span></p>
         <p className="text-sm text-slate-600 dark:text-slate-300">Period: {from || 'Start'} to {to || 'End'}</p>
@@ -257,7 +257,7 @@ export default function ReportsPage() {
                   ) : (
                     bills.map((b) => (
                       <tr key={b.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                        <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">#{String(b.id).padStart(5, '0')}</td>
+                        <td className="px-4 py-3 font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">{formatBillNo(b)}</td>
                         <td className="px-4 py-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">{formatDate(b.created_at)}</td>
                         <td className="px-4 py-3">
                           <div className="font-medium text-slate-800 dark:text-slate-100">{b.patient_name}</div>

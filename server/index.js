@@ -104,13 +104,28 @@ function computeStatus(total, discount, paid) {
   return 'Pending';
 }
 
+function getSelfDoctorId() {
+  const self = db.prepare("SELECT id FROM doctors WHERE lower(name) = 'self'").get();
+  if (self) return self.id;
+  const info = db.prepare("INSERT INTO doctors (name, phone, commission_percent) VALUES ('Self', '', 0)").run();
+  return info.lastInsertRowid;
+}
+
+function resolveDoctorId(doctorId) {
+  if (doctorId) {
+    const found = db.prepare('SELECT id FROM doctors WHERE id = ?').get(doctorId);
+    if (found) return found.id;
+  }
+  return getSelfDoctorId();
+}
+
 app.get('/api/bills', (req, res) => {
   const { q, doctor_id, from, to, status } = req.query;
   const conditions = [];
   const params = [];
   if (q) {
-    conditions.push('(b.patient_name LIKE ? OR b.patient_mobile LIKE ? OR d.name LIKE ? OR CAST(b.id AS TEXT) LIKE ?)');
-    params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
+    conditions.push('(b.patient_name LIKE ? OR b.patient_mobile LIKE ? OR b.bill_no LIKE ? OR d.name LIKE ? OR CAST(b.id AS TEXT) LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
   if (doctor_id) {
     conditions.push('b.doctor_id = ?');
@@ -164,6 +179,7 @@ app.post('/api/bills', (req, res) => {
   }
 
   const mobile = patient_mobile ? String(patient_mobile).trim() : '';
+  const resolvedDoctorId = resolveDoctorId(doctor_id);
   const total = items.reduce((s, it) => s + (Number(it.price) || 0), 0);
   const disc = Math.max(0, Number(discount) || 0);
   if (disc > total) return res.status(400).json({ error: 'Discount cannot exceed total amount' });
@@ -181,10 +197,12 @@ app.post('/api/bills', (req, res) => {
       mobile,
       age ? Number(age) : null,
       gender || '',
-      doctor_id || null,
+      resolvedDoctorId,
       total, disc, paid, due, status, notes || '', when
     );
     const billId = info.lastInsertRowid;
+    const billNo = `MCS-${String(billId).padStart(5, '0')}`;
+    db.prepare('UPDATE bills SET bill_no = ? WHERE id = ?').run(billNo, billId);
     const insertItem = db.prepare('INSERT INTO bill_items (bill_id, scan_id, scan_name, price) VALUES (?, ?, ?, ?)');
     for (const it of items) {
       insertItem.run(billId, it.scan_id || null, it.scan_name, Number(it.price) || 0);

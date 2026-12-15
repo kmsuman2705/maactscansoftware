@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { LayoutDashboard, FileText, Stethoscope, Activity, Settings, Wallet, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../theme';
+import { BRAND_NAME, BRAND_SHORT } from '../utils/format';
 
 const navItems = [
   { to: '/', label: 'New Bill', icon: FileText, end: true },
@@ -23,7 +24,8 @@ export default function Layout() {
                 <Activity size={20} />
               </div>
               <div className="min-w-0">
-                <div className="text-base font-semibold tracking-tight text-slate-900 leading-tight dark:text-slate-50">MAACT Scan</div>
+                <div className="text-base font-semibold tracking-tight text-slate-900 leading-tight dark:text-slate-50">{BRAND_SHORT}</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 -mt-0.5 truncate" title={BRAND_NAME}>Diagnostic Center</div>
               </div>
             </div>
             <div className="flex items-center gap-1">
