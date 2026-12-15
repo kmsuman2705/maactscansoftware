@@ -20,8 +20,8 @@ export default function Layout() {
                 <Activity size={20} />
               </div>
               <div>
-                <div className="text-base font-semibold tracking-tight text-slate-900 leading-tight">MedBill</div>
-                <div className="text-[11px] text-slate-500 -mt-0.5">Diagnostic Center</div>
+                <div className="text-base font-semibold tracking-tight text-slate-900 leading-tight">MAACT Scan</div>
+                <div className="text-[11px] text-slate-500 -mt-0.5">Diagnostic Centre</div>
               </div>
             </div>
             <nav className="flex items-center gap-1">

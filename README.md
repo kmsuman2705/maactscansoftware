@@ -1,6 +1,6 @@
-# MedBill - Diagnostic Center Billing & Referral Management
+# MAACT Scan Diagnostic Centre — Billing & Referral Management
 
-A clean, fast web app for diagnostic center billing and doctor referral tracking.
+A clean, fast web app for MAACT Scan Diagnostic Centre billing and doctor referral tracking.
 
 ## Stack
 - **Frontend:** React (Vite) + Tailwind CSS

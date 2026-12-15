@@ -1,7 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "MedBill diagnostic center billing API",
+  "description": "MAACT Scan Diagnostic Centre billing API",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

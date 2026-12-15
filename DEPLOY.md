@@ -1,6 +1,6 @@
-# Deployment Guide — MedBill on AWS EC2 (Docker + Nginx + SSL)
+# Deployment Guide — MAACT Scan Diagnostic Centre on AWS EC2 (Docker + Nginx + SSL)
 
-Yeh guide step-by-step batati hai ki MedBill ko ek **AWS EC2 (Ubuntu)** server par
+Yeh guide step-by-step batati hai ki MAACT Scan Diagnostic Centre ko ek **AWS EC2 (Ubuntu)** server par
 Docker ke saath kaise deploy karein, Nginx reverse proxy lagayein, aur
 **Let's Encrypt (Certbot)** se free HTTPS enable karein.
 
@@ -14,7 +14,7 @@ Stack jo deploy hoga:
 | `nginx`  | Port 80/443 par reverse proxy |
 | `certbot`| SSL certificate issue + auto-renew (har 12 ghante) |
 
-Database SQLite `data.db` ek Docker volume (`medbill_data`) mein persist hota hai,
+Database SQLite `data.db` ek Docker volume (`maactscan_data`) mein persist hota hai,
 isliye container restart/redeploy par data safe rehta hai.
 
 ---
@@ -103,7 +103,7 @@ http://<EC2-PUBLIC-IP>
 ```
 
 > Is stage par SSL nahi hai, sirf HTTP par IP se access kaam karega.
-> Database `medbill_data` volume mein `/app/data/data.db` par save hoga.
+> Database `maactscan_data` volume mein `/app/data/data.db` par save hoga.
 
 ---
 
@@ -208,9 +208,9 @@ WAL files bhi ho sakti hain — chaho to poora data folder backup karo:
 
 ```bash
 docker run --rm \
-  -v doctor-report_medbill_data:/data \
+  -v doctor-report_maactscan_data:/data \
   -v "$PWD/backups":/backup \
-  alpine tar czf /backup/medbill-data-$(date +%F).tar.gz -C /data .
+  alpine tar czf /backup/maactscan-data-$(date +%F).tar.gz -C /data .
 ```
 
 > Volume ka naam project folder ke hisaab se ho sakta hai. Exact naam dekhne ke liye:
@@ -233,4 +233,4 @@ docker compose down             # stop (data volume safe rehta hai)
 - **502 Bad Gateway** → `app` container start nahi hua. `docker compose logs app` dekho.
 - **SSL issue fail** → DNS abhi propagate nahi hua, ya port 80 blocked hai. `dig` se IP check karo, Security Group verify karo.
 - **Port already in use** → host par koi aur nginx/apache chal raha ho sakta hai. `sudo lsof -i :80` se check karo.
-- **Data gayab lag raha hai** → confirm karo `docker compose ps` mein `app` ke paas `medbill_data` volume mounted hai.
+- **Data gayab lag raha hai** → confirm karo `docker compose ps` mein `app` ke paas `maactscan_data` volume mounted hai.

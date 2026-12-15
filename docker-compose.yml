@@ -6,7 +6,7 @@ services:
       - DB_PATH=/app/data/data.db
       - PORT=5000
     volumes:
-      - medbill_data:/app/data
+      - maactscan_data:/app/data
     expose:
       - "5000"
 
@@ -32,4 +32,4 @@ services:
     entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'
 
 volumes:
-  medbill_data:
+  maactscan_data:
