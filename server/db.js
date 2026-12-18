@@ -84,6 +84,13 @@ if (missingBillNos.length) {
 }
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT ''
+  );
+`);
+
+db.exec(`
   CREATE TABLE IF NOT EXISTS expenses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -91,35 +98,55 @@ db.exec(`
     category TEXT DEFAULT '',
     notes TEXT DEFAULT '',
     expense_date TEXT NOT NULL DEFAULT (date('now','localtime')),
-    created_at TEXT DEFAULT (datetime('now','localtime'))
+    doctor_id INTEGER,
+    source TEXT DEFAULT 'manual',
+    created_at TEXT DEFAULT (datetime('now','localtime')),
+    FOREIGN KEY (doctor_id) REFERENCES doctors(id) ON DELETE SET NULL
   );
 `);
 
-// Seed default scans if empty
-const scanCount = db.prepare('SELECT COUNT(*) as c FROM scans').get().c;
-if (scanCount === 0) {
-  const insert = db.prepare('INSERT INTO scans (name, price) VALUES (?, ?)');
-  const defaults = [
-    ['CBC (Complete Blood Count)', 350],
-    ['Blood Sugar (Fasting)', 150],
-    ['Blood Sugar (PP)', 150],
-    ['Lipid Profile', 800],
-    ['Liver Function Test (LFT)', 900],
-    ['Kidney Function Test (KFT)', 900],
-    ['Thyroid Profile (T3 T4 TSH)', 650],
-    ['Urine Routine', 120],
-    ['X-Ray Chest PA', 500],
-    ['USG Abdomen', 1200],
-    ['ECG', 300],
-    ['HbA1c', 550],
-    ['Vitamin D', 1500],
-    ['Vitamin B12', 900],
-    ['CRP', 450],
-  ];
-  const seed = db.transaction((items) => {
-    for (const [name, price] of items) insert.run(name, price);
+const expenseColumns = db.prepare('PRAGMA table_info(expenses)').all();
+if (!expenseColumns.some((c) => c.name === 'doctor_id')) {
+  db.exec('ALTER TABLE expenses ADD COLUMN doctor_id INTEGER');
+}
+if (!expenseColumns.some((c) => c.name === 'source')) {
+  db.exec("ALTER TABLE expenses ADD COLUMN source TEXT DEFAULT 'manual'");
+}
+
+// Seed / ensure CT rate-chart scans exist
+const ctScans = [
+  ['CT Brain', 3000],
+  ['CT Orbit', 4500],
+  ['CT Brain + Orbit', 6000],
+  ['CT PNS', 4000],
+  ['CT Mastoid + Inner Ear', 4500],
+  ['CT Neck', 5000],
+  ['CT Brain + Face', 6000],
+  ['CT Face', 4000],
+  ['CT LS Spine', 5500],
+  ['CT DL Spine', 6000],
+  ['CT Cervical Spine', 5500],
+  ['CECT Abdomen', 7500],
+  ['HRCT Chest', 4000],
+  ['CT Knee Joint', 4500],
+  ['CT Pelvis', 4500],
+  ['CT Hip Joint', 4500],
+  ['CT Foot', 4500],
+  ['CT Leg', 4500],
+  ['CT Elbow', 4500],
+  ['CT Shoulder', 4500],
+  ['CT Lower Abdomen', 6500],
+  ['CT Upper Abdomen', 6500],
+];
+{
+  const findScan = db.prepare('SELECT id FROM scans WHERE lower(name) = lower(?)');
+  const insertScan = db.prepare('INSERT INTO scans (name, price) VALUES (?, ?)');
+  const seedCt = db.transaction((items) => {
+    for (const [name, price] of items) {
+      if (!findScan.get(name)) insertScan.run(name, price);
+    }
   });
-  seed(defaults);
+  seedCt(ctScans);
 }
 
 // Seed a couple of doctors if empty

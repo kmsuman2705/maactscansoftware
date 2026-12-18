@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Printer, Ban, IndianRupee, Filter, X, ChevronDown, ChevronUp } from 'lucide-react';
+import { Search, Printer, Ban, IndianRupee, Filter, X, ChevronDown, ChevronUp, Pencil, Share2 } from 'lucide-react';
 import { api } from '../api';
-import { formatBillNo, formatCurrency, formatDate, statusBadge } from '../utils/format';
+import { formatBillNo, formatCurrency, formatDate, statusBadge, isValidMobile, billShareText, normalizeMobile, BRAND_NAME } from '../utils/format';
 import Modal from '../components/Modal';
 import Receipt from '../components/Receipt';
 
@@ -23,6 +23,10 @@ export default function BillsPage() {
   const [paymentBill, setPaymentBill] = useState(null);
   const [paymentValue, setPaymentValue] = useState('');
   const [paymentSaving, setPaymentSaving] = useState(false);
+  const [editBill, setEditBill] = useState(null);
+  const [editItems, setEditItems] = useState([]);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editScans, setEditScans] = useState([]);
 
   const load = async () => {
     setLoading(true);
@@ -45,6 +49,7 @@ export default function BillsPage() {
 
   useEffect(() => {
     api.getDoctors().then(setDoctors).catch(() => {});
+    api.getScans().then(setEditScans).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -93,6 +98,25 @@ export default function BillsPage() {
     }
   };
 
+  const shareBill = async (bill) => {
+    try {
+      const full = await api.getBill(bill.id);
+      const shareText = billShareText(full);
+      const mobile = normalizeMobile(full.patient_mobile);
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: `${BRAND_NAME} - ${formatBillNo(full)}`, text: shareText });
+          return;
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+      if (mobile) window.open(`https://wa.me/91${mobile}?text=${encodeURIComponent(shareText)}`, '_blank');
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
   const openPayment = (bill) => {
     if (bill.is_cancelled) return;
     setPaymentBill(bill);
@@ -123,6 +147,58 @@ export default function BillsPage() {
       await load();
     } catch (e) {
       setError(e.message);
+    }
+  };
+
+  const openEdit = async (bill) => {
+    if (bill.is_cancelled) return;
+    try {
+      const full = await api.getBill(bill.id);
+      setEditBill({
+        ...full,
+        doctor_id: full.doctor_id ? String(full.doctor_id) : '',
+        age: full.age ?? '',
+        discount: String(full.discount ?? 0),
+        paid_amount: String(full.paid_amount ?? 0),
+        patient_mobile: full.patient_mobile || '',
+      });
+      setEditItems((full.items || []).map((it) => ({ scan_id: it.scan_id, scan_name: it.scan_name, price: Number(it.price) })));
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  const editTotal = editItems.reduce((s, it) => s + (Number(it.price) || 0), 0);
+  const editDiscount = Math.max(0, Number(editBill?.discount) || 0);
+  const editPaid = Math.max(0, Number(editBill?.paid_amount) || 0);
+  const editDue = Math.max(0, editTotal - editDiscount - editPaid);
+
+  const saveEdit = async () => {
+    if (!editBill) return;
+    if (!editBill.patient_name.trim()) { setError('Patient name is required.'); return; }
+    if (!isValidMobile(editBill.patient_mobile)) { setError('Valid 10-digit patient mobile number is required.'); return; }
+    if (!editBill.doctor_id) { setError('Refer doctor is required. Select Self if no doctor is available.'); return; }
+    if (editItems.length === 0) { setError('At least one scan is required.'); return; }
+    setEditSaving(true);
+    try {
+      await api.updateBill(editBill.id, {
+        patient_name: editBill.patient_name.trim(),
+        patient_mobile: editBill.patient_mobile,
+        age: editBill.age ? Number(editBill.age) : null,
+        gender: editBill.gender || '',
+        doctor_id: editBill.doctor_id ? Number(editBill.doctor_id) : null,
+        items: editItems,
+        discount: editDiscount,
+        paid_amount: editPaid,
+        notes: editBill.notes || '',
+        created_at: editBill.created_at,
+      });
+      setEditBill(null);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -275,9 +351,17 @@ export default function BillsPage() {
                               <span className="text-[11px] font-semibold px-1">₹</span>
                             </button>
                           )}
-                          <button onClick={() => openReceipt(b)} title="Print receipt" className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
+                          <button onClick={() => openReceipt(b)} title="Print bill" className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800">
                             <Printer size={16} />
                           </button>
+                          <button onClick={() => shareBill(b)} title="Share bill" className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40">
+                            <Share2 size={16} />
+                          </button>
+                          {!cancelled && (
+                            <button onClick={() => openEdit(b)} title="Edit bill" className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-brand-700 dark:hover:text-brand-300 hover:bg-brand-50 dark:hover:bg-brand-950">
+                              <Pencil size={16} />
+                            </button>
+                          )}
                           {!cancelled && (
                             <button onClick={() => handleCancel(b)} title="Cancel bill" className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:text-rose-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">
                               <Ban size={16} />
@@ -324,6 +408,115 @@ export default function BillsPage() {
               <button onClick={() => setPaymentBill(null)} className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Close</button>
               <button onClick={savePayment} disabled={paymentSaving} className="px-4 py-2 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700 disabled:opacity-60">
                 {paymentSaving ? 'Saving...' : 'Update Payment'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!editBill} onClose={() => setEditBill(null)} title={`Edit Bill ${editBill ? formatBillNo(editBill) : ''}`} wide>
+        {editBill && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Patient Name</span>
+                <input value={editBill.patient_name} onChange={(e) => setEditBill({ ...editBill, patient_name: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-950 dark:text-slate-100" />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Mobile Number *</span>
+                <input value={editBill.patient_mobile} onChange={(e) => setEditBill({ ...editBill, patient_mobile: e.target.value.replace(/[^\d+\s-]/g, '') })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-950 dark:text-slate-100" />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Age</span>
+                  <input type="number" value={editBill.age} onChange={(e) => setEditBill({ ...editBill, age: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:bg-slate-950 dark:text-slate-100" />
+                </label>
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Gender</span>
+                  <select value={editBill.gender || ''} onChange={(e) => setEditBill({ ...editBill, gender: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm bg-white dark:bg-slate-900">
+                    <option value="">Select</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+              </div>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Refer Doctor *</span>
+                <select value={editBill.doctor_id} onChange={(e) => setEditBill({ ...editBill, doctor_id: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm bg-white dark:bg-slate-900">
+                  <option value="">Select referring doctor</option>
+                  {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </label>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Scans / Tests</span>
+                <select onChange={(e) => {
+                  const scan = editScans.find((s) => String(s.id) === String(e.target.value));
+                  e.target.value = '';
+                  if (!scan) return;
+                  if (editItems.some((i) => i.scan_id === scan.id)) return;
+                  setEditItems((prev) => [...prev, { scan_id: scan.id, scan_name: scan.name, price: Number(scan.price) }]);
+                }} className="rounded-lg border border-slate-300 dark:border-slate-600 px-2 py-1.5 text-xs bg-white dark:bg-slate-900" defaultValue="">
+                  <option value="">+ Add scan...</option>
+                  {editScans.map((s) => <option key={s.id} value={s.id}>{s.name} ({formatCurrency(s.price)})</option>)}
+                </select>
+              </div>
+              <div className="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400">
+                    <tr><th className="text-left px-3 py-2 font-medium">Scan</th><th className="text-right px-3 py-2 font-medium">Price</th><th className="w-10"></th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {editItems.length === 0 ? (
+                      <tr><td colSpan={3} className="px-3 py-6 text-center text-slate-400">No scans selected.</td></tr>
+                    ) : editItems.map((it, idx) => (
+                      <tr key={`${it.scan_id}-${idx}`}>
+                        <td className="px-3 py-2 text-slate-800 dark:text-slate-100">{it.scan_name}</td>
+                        <td className="px-3 py-2 text-right">{formatCurrency(it.price)}</td>
+                        <td className="px-2 py-2 text-right">
+                          <button onClick={() => setEditItems((prev) => prev.filter((_, i) => i !== idx))} className="p-1 rounded text-slate-400 hover:text-rose-600"><X size={14} /></button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Discount (₹)</span>
+                <input type="number" min="0" step="0.01" value={editBill.discount} onChange={(e) => setEditBill({ ...editBill, discount: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm dark:bg-slate-950 dark:text-slate-100" />
+              </label>
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Paid Amount (₹)</span>
+                <input type="number" min="0" step="0.01" value={editBill.paid_amount} onChange={(e) => setEditBill({ ...editBill, paid_amount: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm dark:bg-slate-950 dark:text-slate-100" />
+              </label>
+              <div>
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Due</span>
+                <div className={`mt-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5 text-sm font-semibold ${editDue > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600'}`}>
+                  {formatCurrency(editDue)}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap gap-x-6 gap-y-1">
+              <span className="text-slate-500 dark:text-slate-400">Total: <span className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(editTotal)}</span></span>
+              <span className="text-slate-500 dark:text-slate-400">Final: <span className="font-semibold text-slate-800 dark:text-slate-100">{formatCurrency(Math.max(0, editTotal - editDiscount))}</span></span>
+            </div>
+
+            <label className="block">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Notes</span>
+              <textarea rows={2} value={editBill.notes || ''} onChange={(e) => setEditBill({ ...editBill, notes: e.target.value })} className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm dark:bg-slate-950 dark:text-slate-100" />
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button onClick={() => setEditBill(null)} className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">Close</button>
+              <button onClick={saveEdit} disabled={editSaving} className="px-4 py-2 text-sm font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700 disabled:opacity-60">
+                {editSaving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </div>

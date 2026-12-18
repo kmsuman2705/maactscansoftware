@@ -14,7 +14,7 @@
   --color-brand-800: #1649b6;
   --color-brand-900: #18408f;
   --color-brand-950: #142857;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 html, body, #root {
@@ -40,7 +40,16 @@ html.dark textarea {
   color-scheme: dark;
 }
 
+.bill-logo {
+  background: #000;
+  border-radius: 8px;
+}
+
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
   html.dark body {
     background: white !important;
     color: #1a2233 !important;
@@ -48,7 +57,6 @@ html.dark textarea {
   body {
     background: white;
   }
-  /* Receipts always print light */
   .print-area, .print-area * {
     color-scheme: light !important;
   }
@@ -68,6 +76,10 @@ html.dark textarea {
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
+  }
+  .bill-copy {
+    page-break-inside: avoid;
+    min-height: 130mm;
   }
 }
 

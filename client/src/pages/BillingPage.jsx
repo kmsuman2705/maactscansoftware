@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2, Search, X, UserPlus, CheckCircle2, Calculator, ReceiptIndianRupee } from 'lucide-react';
 import { api } from '../api';
-import { formatCurrency, todayISO, fromLocalInputValue } from '../utils/format';
+import { formatCurrency, todayISO, fromLocalInputValue, isValidMobile } from '../utils/format';
 import Receipt from '../components/Receipt';
 
 const emptyForm = () => ({
@@ -137,6 +137,7 @@ export default function BillingPage() {
     setError('');
     setSuccess('');
     if (!form.patient_name.trim()) { setError('Patient name is required.'); return; }
+    if (!isValidMobile(form.patient_mobile)) { setError('Valid 10-digit patient mobile number is required.'); return; }
     if (!form.doctor_id) { setError('Refer doctor is required. Select Self if no doctor is available.'); return; }
     if (selectedScans.length === 0) { setError('Select at least one scan/test.'); return; }
     if (discount > totalAmount) { setError('Discount cannot be greater than total amount.'); return; }
@@ -228,10 +229,12 @@ export default function BillingPage() {
                 />
               </label>
               <label className="block">
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Mobile Number</span>
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Mobile Number <span className="text-rose-500">*</span></span>
                 <input
                   type="tel"
                   inputMode="numeric"
+                  required
+                  maxLength={13}
                   value={form.patient_mobile}
                   onChange={(e) => setForm({ ...form, patient_mobile: e.target.value.replace(/[^\d+\s-]/g, '') })}
                   placeholder="e.g. 9876543210"

@@ -1,9 +1,13 @@
 const BASE = '/api';
 
 async function request(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (!(options.body instanceof FormData) && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
+    headers,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -17,6 +21,7 @@ export const api = {
   createDoctor: (payload) => request('/doctors', { method: 'POST', body: JSON.stringify(payload) }),
   updateDoctor: (id, payload) => request(`/doctors/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteDoctor: (id) => request(`/doctors/${id}`, { method: 'DELETE' }),
+  payDoctorCommission: (id, payload) => request(`/doctors/${id}/commission-pay`, { method: 'POST', body: JSON.stringify(payload) }),
 
   getScans: () => request('/scans'),
   createScan: (payload) => request('/scans', { method: 'POST', body: JSON.stringify(payload) }),
@@ -31,6 +36,7 @@ export const api = {
   },
   getBill: (id) => request(`/bills/${id}`),
   createBill: (payload) => request('/bills', { method: 'POST', body: JSON.stringify(payload) }),
+  updateBill: (id, payload) => request(`/bills/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   updateBillPayment: (id, paid_amount) => request(`/bills/${id}/payment`, { method: 'PATCH', body: JSON.stringify({ paid_amount }) }),
   cancelBill: (id) => request(`/bills/${id}/cancel`, { method: 'POST' }),
 
@@ -54,5 +60,15 @@ export const api = {
     Object.entries(params).forEach(([k, v]) => { if (v) qs.set(k, v); });
     const q = qs.toString();
     return request(`/reports/summary${q ? `?${q}` : ''}`);
+  },
+  getSettings: () => request('/settings'),
+  uploadSignature: (dataUrl) => request('/settings/signature', { method: 'POST', body: JSON.stringify({ dataUrl }) }),
+  deleteSignature: () => request('/settings/signature', { method: 'DELETE' }),
+
+  getExpenseReport: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== '' && v !== null) qs.set(k, v); });
+    const q = qs.toString();
+    return request(`/reports/expenses${q ? `?${q}` : ''}`);
   },
 };

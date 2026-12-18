@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, X, Stethoscope, FlaskConical } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Stethoscope, FlaskConical, Upload } from 'lucide-react';
 import { api } from '../api';
 import { formatCurrency } from '../utils/format';
 import Modal from '../components/Modal';
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read signature image'));
+    reader.readAsDataURL(file);
+  });
+}
 
 const emptyDoctor = { id: null, name: '', phone: '', commission_percent: '' };
 const emptyScan = { id: null, name: '', price: '' };
@@ -16,18 +25,53 @@ export default function ManagePage() {
 
   const [doctorForm, setDoctorForm] = useState(null);
   const [scanForm, setScanForm] = useState(null);
+  const [signatureUrl, setSignatureUrl] = useState('');
+  const [signSaving, setSignSaving] = useState(false);
 
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const [d, s] = await Promise.all([api.getDoctors(), api.getScans()]);
+      const [d, s, settings] = await Promise.all([api.getDoctors(), api.getScans(), api.getSettings()]);
       setDoctors(d);
       setScans(s);
+      setSignatureUrl(settings.signature_url || '');
     } catch (e) {
       setError(e.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const uploadSignature = async (file) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+      setError('Upload a PNG, JPG, or WEBP signature image.');
+      return;
+    }
+    setSignSaving(true);
+    setError('');
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      const data = await api.uploadSignature(dataUrl);
+      setSignatureUrl(data.signature_url || '');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSignSaving(false);
+    }
+  };
+
+  const removeSignature = async () => {
+    setSignSaving(true);
+    setError('');
+    try {
+      await api.deleteSignature();
+      setSignatureUrl('');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSignSaving(false);
     }
   };
 
@@ -106,6 +150,43 @@ export default function ManagePage() {
           <button onClick={() => setError('')} className="text-rose-400 hover:text-rose-700 dark:hover:text-rose-300"><X size={16} /></button>
         </div>
       )}
+
+      <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">Bill Signature</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Upload signature to print on every bill. If not uploaded, the bill can be signed by hand.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="h-16 w-36 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-950 flex items-center justify-center overflow-hidden">
+              {signatureUrl ? (
+                <img src={signatureUrl} alt="Uploaded signature" className="max-h-14 max-w-[140px] object-contain" />
+              ) : (
+                <span className="text-xs text-slate-400">Manual sign</span>
+              )}
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700">
+              <Upload size={15} /> {signSaving ? 'Uploading...' : signatureUrl ? 'Change' : 'Upload'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                disabled={signSaving}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  uploadSignature(file);
+                }}
+              />
+            </label>
+            {signatureUrl ? (
+              <button type="button" onClick={removeSignature} disabled={signSaving} className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
+                Remove
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Doctors */}

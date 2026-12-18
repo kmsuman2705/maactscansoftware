@@ -17,6 +17,8 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [report, setReport] = useState(null);
+  const [payAmount, setPayAmount] = useState('');
+  const [paying, setPaying] = useState(false);
 
   useEffect(() => {
     api.getDoctors().then((d) => {
@@ -49,7 +51,7 @@ export default function ReportsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doctorId, from, to]);
 
-  const summary = report?.summary || { total_patients: 0, total_bills: 0, total_amount: 0, total_discount: 0, total_paid: 0, total_due: 0, commission_percent: 0, commission_amount: 0 };
+  const summary = report?.summary || { total_patients: 0, total_bills: 0, total_amount: 0, total_discount: 0, total_paid: 0, total_due: 0, final_amount: 0, commission_percent: 0, commission_amount: 0, commission_paid: 0, commission_pending: 0 };
   const bills = report?.bills || [];
 
   const handleExportCsv = () => {
@@ -81,7 +83,8 @@ export default function ReportsPage() {
       [`${BRAND_NAME} - Doctor Report - ${docName}`],
       [`Period: ${from || 'Start'} to ${to || 'End'}`],
       [`Total Referred Amount: ${Number(summary.total_amount).toFixed(2)}`],
-      [`Commission: ${Number(summary.commission_percent).toFixed(2)}%  |  Commission Payable: ${Number(summary.commission_amount).toFixed(2)}`],
+      [`Final Amount After Discount: ${Number(summary.final_amount || (summary.total_amount - summary.total_discount)).toFixed(2)}`],
+      [`Commission: ${Number(summary.commission_percent).toFixed(2)}%  |  Payable: ${Number(summary.commission_amount).toFixed(2)}  |  Paid: ${Number(summary.commission_paid || 0).toFixed(2)}`],
       [],
       header,
       ...rows,
@@ -98,6 +101,24 @@ export default function ReportsPage() {
   };
 
   const netCollected = Number(summary.total_paid) || 0;
+  const finalAmount = Number(summary.final_amount) || Math.max(0, (Number(summary.total_amount) || 0) - (Number(summary.total_discount) || 0));
+  const isSelf = /^self$/i.test(report?.doctor?.name || '');
+
+  const payCommission = async () => {
+    const amount = Number(payAmount || summary.commission_pending);
+    if (!doctorId || Number.isNaN(amount) || amount <= 0) { setError('Enter a valid commission amount.'); return; }
+    setPaying(true);
+    setError('');
+    try {
+      await api.payDoctorCommission(doctorId, { amount, expense_date: todayISO() });
+      setPayAmount('');
+      await loadReport();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setPaying(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -204,10 +225,11 @@ export default function ReportsPage() {
                 <p className="text-xs text-slate-500 dark:text-slate-400">{report?.doctor?.name || '—'}</p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-4">
-                <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Referred Amount</p>
-                <p className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-50">{formatCurrency(summary.total_amount)}</p>
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Final Amount</p>
+                <p className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-50">{formatCurrency(finalAmount)}</p>
+                <p className="text-[11px] text-slate-400 mt-1">After discount</p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-4">
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">Commission %</p>
@@ -217,7 +239,36 @@ export default function ReportsPage() {
                 <p className="text-xs font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-300">Commission Payable</p>
                 <p className="mt-1 text-xl font-semibold text-emerald-700 dark:text-emerald-300">{formatCurrency(summary.commission_amount)}</p>
               </div>
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-4">
+                <p className="text-xs font-medium uppercase tracking-wider text-amber-700 dark:text-amber-300">Paid / Pending</p>
+                <p className="mt-1 text-xl font-semibold text-amber-700 dark:text-amber-300">{formatCurrency(summary.commission_paid)} / {formatCurrency(summary.commission_pending)}</p>
+              </div>
             </div>
+            {!isSelf && (
+              <div className="mt-4 flex flex-col sm:flex-row gap-2 sm:items-end no-print">
+                <label className="block flex-1">
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Pay Commission (₹)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                    placeholder={String(Number(summary.commission_pending || 0).toFixed(2))}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-2.5 text-sm dark:bg-slate-950 dark:text-slate-100"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={payCommission}
+                  disabled={paying}
+                  className="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+                >
+                  {paying ? 'Saving...' : 'Mark Commission Paid'}
+                </button>
+              </div>
+            )}
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Commission is calculated on the final amount after patient discount. Paid commission is recorded in the Expense Report.</p>
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden print-area">

@@ -1,5 +1,15 @@
-export const BRAND_NAME = 'MAA CT Scan Diagnostic Center';
-export const BRAND_SHORT = 'MAA CT Scan';
+export const CENTER = {
+  name: 'MAA C.T. SCAN & DIAGNOSTIC CENTRE',
+  short: 'MAA CT Scan',
+  address: 'Nahar Chowk, Bypass Road, Godda, Jharkhand - 814133',
+  phones: '9631460860, 7488696265',
+  email: 'maactdiagnosticcentre@gmail.com',
+  director: 'Govinda Kumar',
+  logo: '/maa-logo.png',
+};
+
+export const BRAND_NAME = CENTER.name;
+export const BRAND_SHORT = CENTER.short;
 
 export function formatCurrency(amount) {
   const n = Number(amount || 0);
@@ -41,8 +51,18 @@ export function todayISO() {
 
 export function fromLocalInputValue(val) {
   if (!val) return '';
-  // "YYYY-MM-DDTHH:MM" -> "YYYY-MM-DD HH:MM:SS"
   return val.replace('T', ' ') + ':00';
+}
+
+export function normalizeMobile(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+}
+
+export function isValidMobile(value) {
+  return /^[6-9]\d{9}$/.test(normalizeMobile(value));
 }
 
 export function escapeCsv(value) {
@@ -64,7 +84,6 @@ export function downloadCsv(filename, rows) {
   URL.revokeObjectURL(url);
 }
 
-/** Sets document title for browser Save-as-PDF filename, then prints. */
 export function printWithTitle(title) {
   const previous = document.title;
   document.title = title || BRAND_NAME;
@@ -73,7 +92,6 @@ export function printWithTitle(title) {
     window.removeEventListener('afterprint', restore);
   };
   window.addEventListener('afterprint', restore);
-  // Fallback if afterprint doesn't fire (some browsers)
   setTimeout(restore, 2000);
   window.print();
 }
@@ -86,4 +104,31 @@ export function statusBadge(status) {
     case 'Cancelled': return 'bg-slate-100 text-slate-600 ring-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600';
     default: return 'bg-gray-50 text-gray-700 ring-gray-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-600';
   }
+}
+
+export function billShareText(bill) {
+  const billNo = formatBillNo(bill);
+  const scans = (bill.items || []).map((it) => it.scan_name).join(', ') || bill.scan_names || '';
+  const net = Math.max(0, (Number(bill.total_amount) || 0) - (Number(bill.discount) || 0));
+  const lines = [
+    CENTER.name,
+    CENTER.address,
+    `Mobile: ${CENTER.phones}`,
+    `Email: ${CENTER.email}`,
+    '',
+    `Bill No: ${billNo}`,
+    `Date: ${formatDateTime(bill.created_at)}`,
+    `Patient: ${bill.patient_name}`,
+    `Mobile: ${bill.patient_mobile || '-'}`,
+    `Age/Gender: ${bill.age ?? '-'} ${bill.gender || ''}`.trim(),
+    `Referred By: ${bill.doctor_name || 'Self'}`,
+    `Scans: ${scans}`,
+    `Total: ${formatCurrency(bill.total_amount)}`,
+    `Discount: ${formatCurrency(bill.discount)}`,
+    `Final Amount: ${formatCurrency(net)}`,
+    `Paid: ${formatCurrency(bill.paid_amount)}`,
+    `Due: ${formatCurrency(bill.due_amount)}`,
+    `Status: ${bill.payment_status}`,
+  ];
+  return lines.join('\n');
 }
